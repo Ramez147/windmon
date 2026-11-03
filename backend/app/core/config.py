@@ -40,6 +40,19 @@ class Settings(BaseSettings):
     amqp_dlx: str = "telemetry.dlx"
     amqp_dlq: str = "telemetry.dlq"
 
+    # Plausibility bounds for incoming telemetry, inclusive (SPEC §4)
+    validation_wind_speed_min_ms: float = 0.0
+    validation_wind_speed_max_ms: float = 60.0
+    validation_power_min_kw: float = -50.0
+    validation_power_max_rated_factor: float = 1.2
+    validation_pitch_min_deg: float = -5.0
+    validation_pitch_max_deg: float = 95.0
+    validation_generator_temp_min_c: float = -40.0
+    validation_generator_temp_max_c: float = 200.0
+    validation_yaw_error_min_deg: float = -180.0
+    validation_yaw_error_max_deg: float = 180.0
+    validation_max_future_s: float = 300.0
+
     @property
     def database_url(self) -> str:
         return (

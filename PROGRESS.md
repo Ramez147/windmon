@@ -6,7 +6,7 @@
 |---|---|---|
 | M0 | Repo-Gerüst, Compose (Postgres + RabbitMQ + Healthchecks), `.env.example`, CI-Skelett | ✅ erledigt |
 | M1 | Datenmodell, Alembic, Seed, `migrate`-Service | ✅ erledigt |
-| M2 | Pydantic-Validierung (TDD) | offen |
+| M2 | Pydantic-Validierung (TDD) | ✅ erledigt |
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | offen |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | offen |
 | M5 | Power-Curve-Analyzer, Events | offen |
@@ -43,6 +43,18 @@
   - Lauf 2: 0 eingefügt, Inhalt identisch (MD5), Exit 0.
   - `scripts/check.sh` grün: 53 Tests, 94 % Coverage. Die Integrationstests decken Unique, FKs, CHECKs, ein offenes Event pro Turbine, TIMESTAMPTZ, Downgrade/Upgrade und Seed-Idempotenz ab.
 - Kennlinie vom Nutzer geprüft und freigegeben.
+
+### M2 – erledigt
+- `app/schemas/telemetry.py`: `validate_telemetry(raw_json, ValidationContext) -> TelemetryMessage`, wirft `TelemetryValidationError`. Der Fehlergrund (`reason`) ist einzeilig und kann so als DLQ-Header `x-error-reason` dienen.
+- Pure: Der `ValidationContext` enthält Turbinen-Registry (`TurbineInfo.rated_power_kw`), aktuelle Uhrzeit und `ValidationLimits`. Die Grenzwerte kommen aus den Settings (`VALIDATION_*` in `.env.example`). Ohne Kontext lässt sich keine Nachricht bauen.
+- Streng: `extra="forbid"`, `strict=True` (kein `"8.2"` → float, kein `true` → float; Ganzzahlen sind erlaubt), `allow_inf_nan=False`. Der Zeitstempel muss ein ISO-8601-String mit Zeitzone sein (keine Unix-Zahl, kein reines Datum); er wird nach UTC normalisiert.
+- Die Prüfungen laufen pro Feld, damit alle Fehler einer Nachricht gemeinsam gemeldet werden.
+- Grenzen sind inklusive:
+  - Zeitstempel genau +5 Min ist gültig, 1 µs darüber ungültig.
+  - 2400 kW (= 1,2 × 2000) ist gültig, 2400,001 kW ungültig.
+  - Die Leistungsobergrenze gilt pro Turbine. Bei unbekannter Turbine wird nur die Untergrenze geprüft, der Fehler wird an `turbine_id` gemeldet.
+- Für Zeitstempel in der Vergangenheit gibt es keine Untergrenze (Backfill über 8 Tage).
+- Prüfung: 75 Validator-Tests, darunter alle Fälle aus SPEC §10 sowie NaN/±Infinity/1e400 als JSON-Token pro Feld, naive Zeitzone, 5-Min-Grenze, 1,2-×-Grenze, unbekannte Felder und Zeitdauer < 200 ms. `scripts/check.sh` grün: 128 Tests, `schemas/telemetry.py` 100 % Coverage. `docker compose up --build` grün.
 
 ## Offen / später zu klären
 - `SIM_TIME_FACTOR` für den Backfill: in M3 so kalibrieren, dass 8 Tage × 4 Turbinen (~277k Samples bei 10 s) die Demo nicht über 5 Min hinaus verzögern.
