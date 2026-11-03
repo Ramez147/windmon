@@ -35,6 +35,10 @@ class UnderperformanceEvent(Base):
     deviation_pct: Mapped[float]
     severity: Mapped[Severity] = mapped_column(str_enum(Severity, "severity"))
     status: Mapped[EventStatus] = mapped_column(str_enum(EventStatus, "event_status"))
+    # how often the event was closed and reopened within EVENT_MERGE_GAP_HOURS
+    reopen_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    # closed after EVENT_STALE_CLOSE_HOURS without assessable bins: never reopened
+    closed_stale: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class DiagnosticLog(Base):

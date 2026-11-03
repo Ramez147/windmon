@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     severity_medium_pct: float = 20.0
     severity_high_pct: float = 35.0
     event_stale_close_hours: float = 24.0
+    event_merge_gap_hours: float = 24.0
     analysis_max_bins_per_run: int = 1000
 
     # Diagnostic engine (SPEC §5.3)

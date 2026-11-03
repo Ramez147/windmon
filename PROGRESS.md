@@ -10,7 +10,7 @@
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | ✅ erledigt |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | ✅ erledigt |
 | M5 | Power-Curve-Analyzer, Events | ✅ erledigt |
-| M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | ✅ erledigt; M6b: Böen 15 %, Laufzeit gemessen; T3-Flattern: Zusammenführungsregel vorgeschlagen, Entscheidung Nutzer |
+| M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | ✅ erledigt; M6b Böen 15 % und Laufzeit; M6c Zusammenführungsregel |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | offen |
 | M8 | Smoke-Test, README, CI, Aufräumen | offen |
 
@@ -266,6 +266,28 @@
   - Kill-Test Diagnose: Sperre nachweislich gewährt, 1 Transaktion mitten im DELETE blockiert, nach dem Kill 0 Zeilen, nach dem Neustart MD5-identisch, keine Duplikate; zweite Runde ohne Änderung.
   - Live 5 min: ein neuer Bin analysiert, T2/T3/T4 offen und Diagnosen stabil.
   - Events: T2 1 (R1 1,00), T3 3 (2 × Fallback, dann R4 1,00), T4 1 (R2 0,84). T3 flattert erwartungsgemäß weiter, siehe Thema 1.
+
+### M6c – Event-Zusammenführung – erledigt
+- **Regel** (SPEC §3/§5.2): `EVENT_MERGE_GAP_HOURS=24`, gemessen in Event-Time. Würde ein neues Event öffnen und endete das letzte geschlossene Event der Turbine höchstens 24 h vor dem Beginn des auslösenden Fensters, wird das alte Event wieder geöffnet: `start_time` bleibt, das Maximum bleibt, die Severity steigt nur, `reopen_count + 1`, danach Diagnose.
+- **Stale geschlossene Events** werden nie wieder geöffnet. Dafür gibt es eine explizite Spalte `closed_stale`, weil die Lücke am Rand nur 23 h 50 min betragen kann (der auslösende Bin ist selbst 10 min lang). Das ist durch einen Test belegt.
+- **Pure** `step()`: neuer Zustand `last_closed` und neue Aktion `EventReopened`. Der Adapter rekonstruiert `last_closed` aus dem zuletzt geschlossenen Event der Turbine.
+- **Migration** `9d2f4b7e1a63`: `reopen_count` und `closed_stale`.
+- **Tests:**
+  - Flattern innerhalb des Abstands ergibt 1 Event mit Wiederöffnungen.
+  - 24 h + 10 min Abstand ergibt ein neues Event, genau 24 h noch Zusammenführung.
+  - 30 h Abstand ergibt 2 Events.
+  - Ein stale geschlossenes Event wird nicht wieder geöffnet.
+  - Maximum und Severity sinken nie.
+  - Restart-Äquivalenz an jeder Teilungsstelle, jetzt auch mit Wiederöffnen.
+  - In der DB: `reopen_count` und Diagnose-Auslösung.
+  - Backend 294 Tests, Simulator 33 Tests, alle grün.
+- **Offline über 6 Startzeiten** (Fenster 2, close 10, Böen 15 %): bei **allen** Starts T1 0, T2 1, T3 1, T4 1. Erkennung T2/T4 bei allen 20 min. `reopen_count` T3 1–5, T2 0–1.
+- **Frischer Stack:**
+  - T1 0; T2 1 (R1 1,00); T3 1 (`reopen_count` 4, R4 1,00); T4 1 (R2 0,84).
+  - Fertig 264 s ab Simulator-Start. Der Simulator lief nach dem Image-Build erst nach 218 s.
+  - Live 5 min stabil, ein neuer Bin analysiert.
+- **Kill-Test Analyse:** Sperre auf `underperformance_event` nachweislich gewährt, 2 Transaktionen mitten im Lauf blockiert, nach dem Kill 0 Events. Danach Neu-Analyse aller Bins: Events und `deviation_pct` MD5-identisch zur Referenz (inkl. `reopen_count`).
+- README angelegt mit Laufzeit-Hinweis (Richtwert, empfohlen 4 CPUs / 6 GB); die vollständige README folgt in M8.
 
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.

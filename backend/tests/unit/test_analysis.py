@@ -1,5 +1,6 @@
 """Power curve analyzer (SPEC §5.2): pure interpolation, deviation, window and event lifecycle."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,6 +12,7 @@ from app.analysis.analyzer import (
     EventClosed,
     EventContinued,
     EventOpened,
+    EventReopened,
     OpenEvent,
     WindowEntry,
     rebuild_window,
@@ -36,21 +38,25 @@ CONFIG = AnalyzerConfig(
     severity_medium_pct=20.0,
     severity_high_pct=35.0,
     stale_close_hours=24.0,
+    merge_gap_hours=24.0,
 )
 T0 = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
 BIN = timedelta(minutes=10)
 
-Action = EventOpened | EventContinued | EventClosed
+Action = EventOpened | EventReopened | EventContinued | EventClosed
 
 
 def run(
-    deviations: list[float | None], state: AnalyzerState | None = None, start: datetime = T0
+    deviations: list[float | None],
+    state: AnalyzerState | None = None,
+    start: datetime = T0,
+    config: AnalyzerConfig = CONFIG,
 ) -> tuple[AnalyzerState, list[tuple[int, Action]]]:
     """Feed consecutive bins; returns final state and (bin index, action) pairs."""
     state = state or AnalyzerState()
     actions: list[tuple[int, Action]] = []
     for i, dev in enumerate(deviations):
-        state, new = step(state, BinInput(timestamp=start + i * BIN, deviation_pct=dev), CONFIG)
+        state, new = step(state, BinInput(timestamp=start + i * BIN, deviation_pct=dev), config)
         actions.extend((i, a) for a in new)
     return state, actions
 
@@ -262,10 +268,85 @@ def test_exactly_twenty_and_thirty_five_percent_are_medium() -> None:
     assert isinstance(at_35[0][1], EventOpened) and at_35[0][1].event.severity is Severity.MEDIUM
 
 
-def test_new_event_can_open_after_close() -> None:
-    _, actions = run([15.0, 15.0, 0.0, 0.0, 0.0, 15.0, 15.0])
+def test_without_merging_a_new_event_opens_after_close() -> None:
+    no_merge = replace(CONFIG, merge_gap_hours=0.0)
+
+    _, actions = run([15.0, 15.0, 0.0, 0.0, 0.0, 15.0, 15.0], config=no_merge)
 
     assert [k for _, k in kinds(actions)].count("EventOpened") == 2
+
+
+# --- merging (EVENT_MERGE_GAP_HOURS, event time) ----------------------------------
+
+
+def test_flutter_within_merge_gap_reopens_the_same_event() -> None:
+    _, actions = run([15.0, 15.0, 0.0, 0.0, 15.0, 15.0, 0.0, 0.0, 14.0, 14.0])
+
+    names = [k for _, k in kinds(actions)]
+    assert names.count("EventOpened") == 1
+    assert names.count("EventReopened") == 2
+    reopened = [a for _, a in actions if isinstance(a, EventReopened)]
+    assert all(r.event.start_time == T0 for r in reopened)  # start stays
+
+
+def test_reopen_keeps_maximum_and_severity_only_goes_up() -> None:
+    _, actions = run([40.0, 40.0, 0.0, 0.0, 15.0, 15.0])
+
+    [reopened] = [a for _, a in actions if isinstance(a, EventReopened)]
+    assert reopened.event.deviation_pct == pytest.approx(40.0)
+    assert reopened.event.severity is Severity.HIGH
+
+
+def test_reopen_raises_maximum_and_severity() -> None:
+    state, actions = run([15.0, 15.0, 0.0, 0.0, 30.0, 30.0])
+
+    # reopened at window mean (0 + 30) / 2 = 15, continued at (30 + 30) / 2 = 30
+    assert [k for _, k in kinds(actions)][-2:] == ["EventReopened", "EventContinued"]
+    assert state.open_event is not None
+    assert state.open_event.start_time == T0
+    assert state.open_event.deviation_pct == pytest.approx(30.0)
+    assert state.open_event.severity is Severity.MEDIUM
+
+
+def test_gap_beyond_merge_window_opens_a_new_event() -> None:
+    # close at end of bin 3; window of the next disturbance starts 24 h + 10 min later
+    quiet = [0.0] * (24 * 6 + 1)
+    _, actions = run([15.0, 15.0, 0.0, 0.0, *quiet, 15.0, 15.0])
+
+    assert [k for _, k in kinds(actions) if k != "EventContinued"] == [
+        "EventOpened",
+        "EventClosed",
+        "EventOpened",
+    ]
+
+
+def test_gap_of_exactly_merge_window_still_merges() -> None:
+    quiet = [0.0] * (24 * 6 - 1)  # next window starts exactly 24 h after the close
+    _, actions = run([15.0, 15.0, 0.0, 0.0, *quiet, 15.0, 15.0])
+
+    assert "EventReopened" in [k for _, k in kinds(actions)]
+
+
+def test_two_disturbances_thirty_hours_apart_are_two_events() -> None:
+    quiet = [0.0] * (30 * 6)
+    _, actions = run([20.0, 20.0, 0.0, 0.0, *quiet, 20.0, 20.0])
+
+    assert [k for _, k in kinds(actions)].count("EventOpened") == 2
+    assert "EventReopened" not in [k for _, k in kinds(actions)]
+
+
+def test_stale_closed_event_is_never_reopened() -> None:
+    # open, then 24 h without assessable bins -> stale close; the next disturbance
+    # follows immediately (its window starts only 23 h 50 min after the stale end)
+    bins_per_day = 24 * 6
+    series: list[float | None] = [15.0, 15.0, *([None] * (bins_per_day - 1)), 15.0, 15.0]
+
+    _, actions = run(series)
+
+    names = [k for _, k in kinds(actions)]
+    assert names == ["EventOpened", "EventClosed", "EventOpened"]
+    closed = next(a for _, a in actions if isinstance(a, EventClosed))
+    assert closed.stale is True
 
 
 # --- stale close (event time only) -----------------------------------------
@@ -306,6 +387,7 @@ def test_rebuild_window_keeps_last_n_and_applies_gap_rule() -> None:
 
 def test_split_run_with_rebuilt_state_matches_continuous_run() -> None:
     series: list[float | None] = [0, 13, 14, None, 25, 9, 8, None, None, 30, 30, 5, 2, 13, None]
+    series += [0.0] * 150 + [20, 20, 0, 0, 15, 15]  # a new event and a reopen
     _, continuous = run(series)
 
     for cut in range(1, len(series)):
@@ -319,6 +401,7 @@ def test_split_run_with_rebuilt_state_matches_continuous_run() -> None:
             window=rebuild_window(history[-CONFIG.window_bins :], CONFIG),
             open_event=state.open_event,
             last_assessable_end=last_end,
+            last_closed=state.last_closed,  # from the latest closed event row
         )
         _, second = run(series[cut:], rebuilt, start=T0 + cut * BIN)
 

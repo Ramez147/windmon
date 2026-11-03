@@ -5,7 +5,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Row, bindparam, func, insert, select, update
 
-from app.analysis.analyzer import OpenEvent, WindowEntry
+from app.analysis.analyzer import ClosedEvent, OpenEvent, WindowEntry
 from app.analysis.power_curve import ReferenceCurve
 from app.core.enums import EventStatus
 from app.models import PowerCurvePoint, TelemetryData, Turbine, UnderperformanceEvent
@@ -120,11 +120,53 @@ def update_event(connection: Connection, event_id: uuid.UUID, event: OpenEvent) 
     )
 
 
-def close_event(connection: Connection, event_id: uuid.UUID, end_time: datetime) -> None:
+def close_event(
+    connection: Connection, event_id: uuid.UUID, end_time: datetime, stale: bool
+) -> None:
     connection.execute(
         update(UnderperformanceEvent)
         .where(UnderperformanceEvent.id == event_id)
-        .values(status=EventStatus.CLOSED, end_time=end_time)
+        .values(status=EventStatus.CLOSED, end_time=end_time, closed_stale=stale)
+    )
+
+
+def last_closed_event(
+    connection: Connection, turbine_id: uuid.UUID
+) -> tuple[uuid.UUID, ClosedEvent] | None:
+    row = connection.execute(
+        select(
+            UnderperformanceEvent.id,
+            UnderperformanceEvent.start_time,
+            UnderperformanceEvent.end_time,
+            UnderperformanceEvent.deviation_pct,
+            UnderperformanceEvent.severity,
+            UnderperformanceEvent.closed_stale,
+        )
+        .where(
+            UnderperformanceEvent.turbine_id == turbine_id,
+            UnderperformanceEvent.status == EventStatus.CLOSED,
+        )
+        .order_by(UnderperformanceEvent.end_time.desc())
+        .limit(1)
+    ).one_or_none()
+    if row is None:
+        return None
+    event = OpenEvent(row.start_time, row.deviation_pct, row.severity)
+    return row.id, ClosedEvent(event, row.end_time, row.closed_stale)
+
+
+def reopen_event(connection: Connection, event_id: uuid.UUID, event: OpenEvent) -> None:
+    connection.execute(
+        update(UnderperformanceEvent)
+        .where(UnderperformanceEvent.id == event_id)
+        .values(
+            status=EventStatus.OPEN,
+            end_time=None,
+            closed_stale=False,
+            deviation_pct=event.deviation_pct,
+            severity=event.severity,
+            reopen_count=UnderperformanceEvent.reopen_count + 1,
+        )
     )
 
 

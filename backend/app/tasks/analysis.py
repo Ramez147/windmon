@@ -23,6 +23,7 @@ from app.analysis.analyzer import (
     EventClosed,
     EventContinued,
     EventOpened,
+    EventReopened,
     rebuild_window,
     step,
 )
@@ -38,6 +39,7 @@ class AnalysisResult:
     bins: int = 0
     assessable: int = 0
     opened: int = 0
+    reopened: int = 0
     closed: int = 0
     # events opened or continued in this run: candidates for (re-)diagnosis
     events_to_diagnose: list[uuid.UUID] = field(default_factory=list)
@@ -66,6 +68,7 @@ def analyzer_config(settings: Settings) -> AnalyzerConfig:
         severity_medium_pct=settings.severity_medium_pct,
         severity_high_pct=settings.severity_high_pct,
         stale_close_hours=settings.event_stale_close_hours,
+        merge_gap_hours=settings.event_merge_gap_hours,
     )
 
 
@@ -85,7 +88,10 @@ def analyze_turbine(engine: Engine, settings: Settings, turbine_id: uuid.UUID) -
         history = repo.assessable_history(connection, turbine_id, first, config.window_bins)
         current = repo.open_event(connection, turbine_id)
         event_id = current[0] if current else None
+        closed = repo.last_closed_event(connection, turbine_id)
+        closed_id = closed[0] if closed else None
         state = AnalyzerState(
+            last_closed=closed[1] if closed else None,
             window=rebuild_window(history, config),
             open_event=current[1] if current else None,
             last_assessable_end=repo.last_assessable_end(
@@ -121,13 +127,25 @@ def analyze_turbine(engine: Engine, settings: Settings, turbine_id: uuid.UUID) -
                         action.event.deviation_pct,
                         action.event.severity,
                     )
+                elif isinstance(action, EventReopened):
+                    assert closed_id is not None
+                    event_id = closed_id
+                    repo.reopen_event(connection, event_id, action.event)
+                    diagnose[event_id] = None
+                    result.reopened += 1
+                    logger.info(
+                        "underperformance event reopened (merge): turbine %s since %s",
+                        turbine_id,
+                        action.event.start_time.isoformat(),
+                    )
                 elif isinstance(action, EventContinued):
                     assert event_id is not None
                     repo.update_event(connection, event_id, action.event)
                     diagnose[event_id] = None
                 elif isinstance(action, EventClosed):
                     assert event_id is not None
-                    repo.close_event(connection, event_id, action.end_time)
+                    repo.close_event(connection, event_id, action.end_time, action.stale)
+                    closed_id = event_id
                     result.closed += 1
                     logger.info(
                         "underperformance event closed: turbine %s at %s%s",

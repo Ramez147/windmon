@@ -123,9 +123,10 @@ Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine
 > Hinweis: Die Anforderung „Yaw-Error > 8°" ist ohne Yaw-Messwert nicht umsetzbar – deshalb die Spalte `yaw_error_deg` (Abweichung Gondelrichtung zu Windrichtung).
 
 ### UnderperformanceEvent
-`id`, `turbine_id` (FK), `start_time`, `end_time` (nullable), `deviation_pct` (Float), `severity` (`low` | `medium` | `high`), `status` (`open` | `closed`).
+`id`, `turbine_id` (FK), `start_time`, `end_time` (nullable), `deviation_pct` (Float), `severity` (`low` | `medium` | `high`), `status` (`open` | `closed`), `reopen_count` (Int, Default 0), `closed_stale` (Bool, Default false).
 - Pro Turbine höchstens **ein offenes Event** (partieller Unique-Index); hält die Abweichung an, wird es fortgeschrieben (Dedupe), sonst geschlossen.
 - `status = open` ⇔ `end_time IS NULL`.
+- **Zusammenführung:** Ein Event, das innerhalb von `EVENT_MERGE_GAP_HOURS` (Default 24 h, Event-Time) nach seinem Schließen erneut auslösen würde, wird wieder geöffnet statt neu angelegt (`reopen_count + 1`, siehe §5.2).
 - `deviation_pct` = **Maximum** des Fenster-Mittelwerts über die gesamte Laufzeit des Events. `severity` folgt diesem Maximum und steigt daher nur, sie sinkt nie.
 
 ### DiagnosticLog
@@ -206,6 +207,7 @@ Läuft per **Task-Chain** direkt nach jedem Aggregationslauf für jeden neu gesp
 
 **Ablauf:**
 - Kein offenes Event und Fenster-Mittel > Schwelle → Event anlegen. `start_time` = Beginn des ersten Bins im auslösenden Fenster.
+- **Ausnahme Zusammenführung:** Endet das letzte geschlossene Event der Turbine höchstens `EVENT_MERGE_GAP_HOURS` (Default 24 h, Event-Time) vor dem Beginn des auslösenden Fensters, wird stattdessen dieses Event wieder geöffnet: `status = open`, `end_time = NULL`, `start_time` bleibt, `deviation_pct` bleibt das Maximum, die Severity steigt nur, `reopen_count + 1`. Danach folgt eine neue Diagnose. Events, die wegen fehlender Daten geschlossen wurden (`closed_stale`), werden nie wieder geöffnet.
 - Offenes Event → fortschreiben (`deviation_pct` = Maximum, Severity ggf. erhöhen).
 - Event angelegt oder fortgeschrieben → Task `diagnose_event` anstoßen.
 - Fenster-Mittel < `CLOSE_THRESHOLD_PCT` (Default **10 %**) → Event schließen (`end_time` = Ende des letzten Bins). Diese Hysterese zwischen 10 % und 12 % verhindert Flattern.
@@ -369,4 +371,6 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
   - Seit M6b ist der Simulator-Default 15 %, damit verschwindet der Böen-Anteil am Flattern.
 - **Flattern bei Verlusten nahe der Schwelle (offen):** Eine Abweichung, die langsam durch 12 % wandert (T3: ~1,9 %/Tag) oder nur wenige Prozentpunkte darüber liegt (T3 ~15 %, T2 ~17 %), schwankt mit Wind und Böen um die Schließschwelle. Das Event schließt dann und öffnet erneut.
   - Offline über 6 Startzeiten gemessen (M6b): Weder `CLOSE_THRESHOLD_PCT` 9/8/7 noch Fenster 3, `MIN_EXPECTED_POWER_PCT=10` oder ein Endverlust von 20 % liefern robust genau ein Event je Fehlerturbine.
-  - Robust wirkt nur eine Zusammenführungsregel (Wiederöffnen innerhalb von 24 h setzt das vorige Event fort). Das ist eine Änderung am Lebenszyklus und noch nicht entschieden.
+  - Gelöst in M6c durch die Zusammenführungsregel (§5.2): Bei allen 6 gemessenen Startzeiten entsteht je Fehlerturbine genau ein Event; die Unterbrechungen sind über `reopen_count` sichtbar.
+- **Zwei Störungen innerhalb von 24 h verschmelzen:** Beginnt ein neuer, eigenständiger Fehler weniger als `EVENT_MERGE_GAP_HOURS` nach dem Ende eines Events derselben Turbine, wird er als Fortsetzung des alten Events geführt (`start_time` des alten Events, `reopen_count` > 0). Die Diagnose läuft nach dem Wiederöffnen neu und zeigt die aktuelle Ursache.
+- **Laufzeit:** Die 5 Minuten aus §11 sind ein Richtwert und hängen von den Docker-Ressourcen ab (gemessen 185–299 s bei 4 CPUs / 3,8 GB, langsamer bei ausgelasteter VM). Empfohlen: 4 CPUs und 6 GB RAM für Docker.

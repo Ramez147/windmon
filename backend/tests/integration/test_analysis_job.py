@@ -90,7 +90,7 @@ def bins(engine: Engine) -> list[Any]:
 def snapshot(engine: Engine) -> tuple[list[Any], list[Any]]:
     """Comparable result without generated ids and processing timestamps."""
     evs = [
-        (e.start_time, e.end_time, round(e.deviation_pct, 9), e.severity, e.status)
+        (e.start_time, e.end_time, round(e.deviation_pct, 9), e.severity, e.status, e.reopen_count)
         for e in events(engine)
     ]
     devs = [
@@ -213,7 +213,9 @@ def test_small_runs_give_the_same_result_as_one_run(
 
     assert runs == 6
     assert snapshot(engine) == one_run
-    assert len(one_run[0]) == 3  # opened at 13/14, at 25.., and at 30/30 -> 40
+    # all disturbances lie within 24 h of each other: one event, reopened twice
+    [event] = one_run[0]
+    assert event[-1] == 2
 
 
 def test_crash_mid_run_rolls_back_everything(
@@ -259,3 +261,36 @@ def test_diagnostics_are_not_touched(engine: Engine, db_settings: Settings, clea
         count = connection.execute(select(DiagnosticLog.id)).all()
 
     assert count == []
+
+
+def test_flutter_within_merge_gap_reopens_the_stored_event(
+    engine: Engine, db_settings: Settings, clean_t4: None
+) -> None:
+    add_bins(engine, [20, 20, 0, 0])
+    analyze_turbine(engine, db_settings, T4)
+    add_bins(engine, [20, 20], start_index=4)
+
+    result = analyze_turbine(engine, db_settings, T4)
+
+    [event] = events(engine)
+    assert result.reopened == 1 and result.opened == 0
+    assert event.status == "open" and event.end_time is None
+    assert event.reopen_count == 1
+    assert event.start_time == BIN0
+    assert result.events_to_diagnose == [event.id]
+
+
+def test_stale_closed_event_is_not_reopened_in_the_database(
+    engine: Engine, db_settings: Settings, clean_t4: None
+) -> None:
+    stale: list[float | None] = [20.0, 20.0, *([None] * 144)]  # stale close after 24 h
+    add_bins(engine, stale)
+    analyze_turbine(engine, db_settings, T4)
+    add_bins(engine, [20, 20], start_index=146)
+
+    analyze_turbine(engine, db_settings, T4)
+
+    first, second = events(engine)
+    assert first.status == "closed" and first.closed_stale is True
+    assert first.reopen_count == 0
+    assert second.status == "open"

@@ -55,7 +55,7 @@ Dashboard (Streamlit) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Post
 - `simulator/windsim` – `clock.py` (one time base: backfill → live), `model.py` (healthy physics), `malformed.py`, `publisher.py` (confirms). Topology must match `backend/app/ingestion/topology.py`.
 - `backend/app/preprocessing` – PURE: `filters.py`, `aggregation.py` (bins, watermark `pending_range`)
 - `backend/app/tasks` – `aggregation.py` (DB job, advisory lock, per-turbine transactions), `celery_app.py` (queues `windmon.aggregation|analysis|maintenance` on exchange `windmon.tasks`), `tasks.py` (thin Celery tasks), `beat.py` (heartbeat scheduler). Exactly one beat instance.
-- `backend/app/analysis` – PURE: `power_curve.py` (interpolation, deviation), `analyzer.py` (state machine `step`, `rebuild_window`, severity)
+- `backend/app/analysis` – PURE: `power_curve.py` (interpolation, deviation), `analyzer.py` (state machine `step` incl. merge/reopen via `last_closed`, `rebuild_window`, severity)
 - `backend/app/tasks/analysis.py` – one transaction per run: per-turbine advisory xact lock, state rebuilt from DB, bins with `analyzed_at IS NULL` in event-time order
 - `backend/app/diagnostics` – PURE: `rules.py` (R1–R4, confidence formula), `engine.py` (findings by confidence, fallback), `texts.py` (German sentences, decimal comma)
 - `backend/app/tasks/diagnosis.py` – one transaction, same per-turbine lock as analysis (`lock_turbine`), replaces DiagnosticLog rows only if the result changed
