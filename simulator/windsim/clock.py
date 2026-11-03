@@ -26,10 +26,14 @@ PROGRESS_LOG_INTERVAL_S = 10.0
 Publish = Callable[[list[bytes]], Awaitable[None]]
 
 
-def backfill_start(now: datetime, days: float, interval_s: float) -> datetime:
-    """Start of the backfill, aligned to the sample grid (UTC)."""
+def backfill_start(now: datetime, days: float, align_s: float) -> datetime:
+    """Start of the backfill, floored to the alignment grid (UTC).
+
+    Aligning to the 10-minute bin grid (SIM_BACKFILL_ALIGN_S=600) makes the
+    first bin complete; the grid is also a multiple of the sample interval.
+    """
     raw = (now - timedelta(days=days)).timestamp()
-    return datetime.fromtimestamp(math.floor(raw / interval_s) * interval_s, UTC)
+    return datetime.fromtimestamp(math.floor(raw / align_s) * align_s, UTC)
 
 
 class Simulation:
@@ -43,6 +47,7 @@ class Simulation:
         interval_s: float,
         time_factor: float,
         batch_size: int,
+        align_s: float | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         monotonic: Callable[[], float] = time.monotonic,
@@ -53,6 +58,9 @@ class Simulation:
         self._publish = publish
         self._backfill_days = backfill_days
         self._interval = timedelta(seconds=interval_s)
+        self._align_s = align_s if align_s is not None else interval_s
+        if self._align_s % interval_s:
+            raise ValueError("backfill alignment must be a multiple of the sample interval")
         self._time_factor = time_factor
         self._batch_size = batch_size
         self._now = now
@@ -83,7 +91,7 @@ class Simulation:
         self._pending_malformed += len(extras)
 
     async def run(self, max_steps: int | None = None) -> None:
-        start = backfill_start(self._now(), self._backfill_days, self._interval.total_seconds())
+        start = backfill_start(self._now(), self._backfill_days, self._align_s)
         self.start = start
         logger.info("simulation starts at %s (backfill %.2f days)", start, self._backfill_days)
         real_start = last_log = self._monotonic()

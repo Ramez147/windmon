@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     expected_sample_interval_s: float = 10.0
     min_samples_per_bin_pct: float = 70.0
     aggregation_grace_s: float = 30.0
-    aggregation_interval_s: float = 60.0
+    aggregation_interval_s: float = 10.0
     aggregation_max_bins_per_run: int = 500
     raw_retention_days: float = 14.0
     cleanup_hour_utc: int = 3

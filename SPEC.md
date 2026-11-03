@@ -169,7 +169,7 @@ Der Validator bleibt **pure**: Die Turbinen-Registry (Existenz und `rated_power_
 
 ### 5.1 Preprocessing und Schutzfilter (läuft als Celery-Task, pure Funktionen)
 
-Celery Beat startet jede Minute `aggregate_closed_bins`: Für jede Turbine werden alle **abgeschlossenen** 10-Minuten-Bins (Raster :00, :10, :20 … auf dem Sample-Zeitstempel) aus `raw_telemetry` aggregiert.
+Celery Beat startet alle `AGGREGATION_INTERVAL_S` (Default 10 s) `aggregate_closed_bins`: Für jede Turbine werden alle **abgeschlossenen** 10-Minuten-Bins (Raster :00, :10, :20 … auf dem Sample-Zeitstempel) aus `raw_telemetry` aggregiert.
 
 **Abschluss per Event-Time (Watermark):** Ein Bin gilt als abgeschlossen, sobald der späteste Zeitstempel derselben Turbine in `raw_telemetry` mindestens Bin-Ende + `AGGREGATION_GRACE_S` (Default 30 s) erreicht. Die Wanduhr spielt für die Aggregation keine Rolle. Rohsamples, die nach der Aggregation ihres Bins eintreffen (Nachzügler), werden in `raw_telemetry` gespeichert, der Bin wird aber **nicht** neu aggregiert; die Ingestion protokolliert sie mit Zähler.
 
@@ -249,7 +249,7 @@ Das Backend serviert selbst unter `/api/v1/...`; Nginx reicht `/api/` unverände
 Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzierbar für Demo und Tests). Der Simulator kennt die festen Turbinen-UUIDs aus dem Seed.
 
 **Zeitmodell:**
-- Beim Start erzeugt er einen **historischen Backfill** über `SIM_BACKFILL_DAYS` (Default **8 Tage**) bis „jetzt". Die Daten laufen schnell als Batch über denselben Pfad (RabbitMQ, gleicher Validator).
+- Beim Start erzeugt er einen **historischen Backfill** über `SIM_BACKFILL_DAYS` (Default **8 Tage**) bis „jetzt". Der Start wird auf das 10-Min-Bin-Raster abgerundet (`SIM_BACKFILL_ALIGN_S`), damit der erste Bin vollständig ist. Die Daten laufen schnell als Batch über denselben Pfad (RabbitMQ, gleicher Validator).
 - `SIM_TIME_FACTOR` (Zeitraffer) gilt **nur für den Backfill**. Danach läuft der Simulator in **Echtzeit** weiter.
 - `SIM_SAMPLE_INTERVAL_S` = 10 s (simulierte Zeit).
 - „Tag n" bezeichnet den n-ten 24-h-Abschnitt ab Backfill-Start (Tag 1 = erste 24 h).
@@ -322,7 +322,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 
 - `cp .env.example .env && docker compose up --build` startet alles fehlerfrei, alle Healthchecks grün
 - Dashboard unter `http://localhost:8080` erreichbar, RabbitMQ-UI unter 15672
-- Nach ≤ 5 Minuten Demo-Laufzeit (inklusive Backfill) sichtbar:
+- Nach ≤ 5 Minuten ab Simulator-Start (inklusive Backfill) sichtbar:
   - Yaw-Event für T2 mit erklärender Diagnose
   - Verschmutzungs-Verdacht für T3
   - Pitch-Diagnose für T4

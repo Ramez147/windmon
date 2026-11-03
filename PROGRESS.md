@@ -122,8 +122,20 @@
   - Rest: Warten auf den nächsten Beat
   - Damit ist **§11 (≤ 5 Min) aktuell nicht erfüllt.** Hebel siehe unten, umgesetzt ist noch nichts (Absprache).
 
+### Startzeit (zwischen M4 und M5) – erledigt
+- **Hebel 1:** Healthchecks mit `start_interval` 1–2 s und längerer `start_period`. Der Simulator startet, sobald `ingestion` *gestartet* ist und nicht erst *healthy*; Topologie-Deklaration plus `mandatory`/persistent schützen vor Verlust.
+- **Hebel 3:** `AGGREGATION_INTERVAL_S=10` (vorher 60).
+- **Hebel 4:** Der Backfill-Start wird auf das 10-Min-Raster abgerundet (`SIM_BACKFILL_ALIGN_S=600`). Der erste Bin hat jetzt 60 Samples, 0 × `insufficient_samples`.
+- **Hebel 2** (Ingest-Durchsatz): bewusst nicht umgesetzt.
+- SPEC §11: „≤ 5 Minuten **ab Simulator-Start**“.
+- **Messung** (frisches Volume, Images vorgebaut, 8 Tage):
+  - Simulator läuft nach **74 s** (vorher ~220 s).
+  - Alle Bins aggregiert nach **333 s** ab `up` (vorher 489 s), also **259 s = 4:19 min ab Simulator-Start**.
+  - 1.153 Bins je Turbine, lückenlos.
+
 ## Offen / später zu klären
-- **Laufzeit-Budget (§11, ≤ 5 Min), Hebel ohne Umsetzung (Rücksprache):**
+- **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
+- **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
   1. *Startkette (~220 s):* Healthchecks mit `start_interval` (z. B. 1–2 s) und kürzeren Intervallen. Der Simulator könnte schon starten, sobald `ingestion` gestartet ist (`mandatory`-Publish schützt vor Verlust, sobald die Topologie deklariert ist). Größter Einzelhebel.
   2. *Ingest-Durchsatz (~1.050 Nachrichten/s; in M3 ohne Worker ~1.300):* zweite Ingestion-Instanz (`scale: 2`, Inserts sind idempotent), Pipeline (klassifizieren, während der vorige Batch eingefügt wird), größere Batches.
   3. *Aggregations-Takt:* `AGGREGATION_INTERVAL_S` z. B. auf 10 s (Leerläufe kosten wenige ms) oder eine Aggregation, die der Consumer anstößt, sobald die Watermark eine Bin-Grenze überschreitet. Spart bis zu 60 s am Ende.

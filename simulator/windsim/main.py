@@ -34,6 +34,7 @@ async def run(settings: SimSettings) -> None:
         interval_s=settings.sim_sample_interval_s,
         time_factor=settings.sim_time_factor,
         batch_size=settings.sim_publish_batch,
+        align_s=settings.sim_backfill_align_s,
         on_step=heartbeat,
     )
     try:

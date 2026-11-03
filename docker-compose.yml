@@ -36,7 +36,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 60s
+      start_interval: 1s
 
   backend:
     image: windmon-backend
@@ -56,7 +57,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 60s
+      start_interval: 1s
 
   worker:
     image: windmon-backend
@@ -75,7 +77,8 @@ services:
       interval: 30s
       timeout: 15s
       retries: 3
-      start_period: 30s
+      start_period: 90s
+      start_interval: 2s
 
   # Exactly ONE beat instance: never scale this service (duplicate schedules).
   beat:
@@ -98,7 +101,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 60s
+      start_interval: 1s
 
   simulator:
     build:
@@ -109,8 +113,10 @@ services:
     env_file: .env
     restart: unless-stopped
     depends_on:
+      # started, not healthy: the simulator declares the topology itself and
+      # publishes mandatory + persistent, so nothing is lost before consuming starts
       ingestion:
-        condition: service_healthy
+        condition: service_started
       rabbitmq:
         condition: service_healthy
     healthcheck:
@@ -118,7 +124,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 60s
+      start_interval: 1s
 
   # Dev-only: lint + tests against Postgres and RabbitMQ (bash scripts/check.sh)
   tests:
@@ -165,7 +172,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 10s
+      start_period: 60s
+      start_interval: 1s
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -185,7 +193,8 @@ services:
       interval: 10s
       timeout: 10s
       retries: 12
-      start_period: 20s
+      start_period: 90s
+      start_interval: 1s
 
 volumes:
   pgdata:

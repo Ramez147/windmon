@@ -31,6 +31,8 @@ class SimSettings(BaseSettings):
     sim_turbine_count: int = Field(default=4, ge=1)
     sim_sample_interval_s: float = Field(default=10.0, gt=0)
     sim_backfill_days: float = Field(default=8.0, ge=0)
+    # Backfill start is floored to this grid (s); 600 = the 10-minute bin grid
+    sim_backfill_align_s: float = Field(default=600.0, gt=0)
     # Backfill speed limit in simulated seconds per real second; 0 = as fast as possible
     sim_time_factor: float = Field(default=0.0, ge=0)
     sim_publish_batch: int = Field(default=500, ge=1)
