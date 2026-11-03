@@ -57,7 +57,9 @@ Dashboard (Streamlit) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Post
 - `backend/app/tasks` – `aggregation.py` (DB job, advisory lock, per-turbine transactions), `celery_app.py` (queues `windmon.aggregation|analysis|maintenance` on exchange `windmon.tasks`), `tasks.py` (thin Celery tasks), `beat.py` (heartbeat scheduler). Exactly one beat instance.
 - `backend/app/analysis` – PURE: `power_curve.py` (interpolation, deviation), `analyzer.py` (state machine `step`, `rebuild_window`, severity)
 - `backend/app/tasks/analysis.py` – one transaction per run: per-turbine advisory xact lock, state rebuilt from DB, bins with `analyzed_at IS NULL` in event-time order
-- `backend/app/diagnostics` – M6, see SPEC §2
+- `backend/app/diagnostics` – PURE: `rules.py` (R1–R4, confidence formula), `engine.py` (findings by confidence, fallback), `texts.py` (German sentences, decimal comma)
+- `backend/app/tasks/diagnosis.py` – one transaction, same per-turbine lock as analysis (`lock_turbine`), replaces DiagnosticLog rows only if the result changed
+- Simulator scenarios: `windsim/model.py` (T2 yaw, T3 soiling, T4 pitch, storm, gusts); offline what-if runs can reuse the pure backend functions (see PROGRESS M6)
 - `backend/Dockerfile` – build context is the **repo root**; targets `dev` and `runtime`
 - `db/seed` – turbines + generic (simulated) 2 MW power curve
 - `scripts/` – `check.sh`, later `smoke_test.sh`

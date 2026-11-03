@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from app.analysis.analyzer import (
     AnalyzerConfig,
@@ -44,6 +44,17 @@ class AnalysisResult:
     more_pending: bool = False
 
 
+def lock_turbine(connection: Connection, turbine_id: uuid.UUID) -> None:
+    """Serialize analysis and diagnosis per turbine (blocking advisory xact lock).
+
+    Released at commit/rollback, also when the worker process dies.
+    """
+    connection.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"windmon.analysis.{turbine_id}"},
+    )
+
+
 def analyzer_config(settings: Settings) -> AnalyzerConfig:
     return AnalyzerConfig(
         bin_size_s=settings.bin_size_s,
@@ -62,11 +73,7 @@ def analyze_turbine(engine: Engine, settings: Settings, turbine_id: uuid.UUID) -
     config = analyzer_config(settings)
     result = AnalysisResult()
     with engine.begin() as connection:
-        # Serial per turbine; released at commit/rollback (also if the worker dies)
-        connection.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-            {"key": f"windmon.analysis.{turbine_id}"},
-        )
+        lock_turbine(connection, turbine_id)
         pending = repo.pending_bins(connection, turbine_id, settings.analysis_max_bins_per_run + 1)
         result.more_pending = len(pending) > settings.analysis_max_bins_per_run
         pending = pending[: settings.analysis_max_bins_per_run]

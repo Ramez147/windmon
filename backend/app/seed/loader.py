@@ -8,7 +8,12 @@ from sqlalchemy import Connection
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models import PowerCurvePoint, Turbine
-from app.seed.parsing import check_curve_matches_turbine, parse_power_curve, parse_turbines
+from app.seed.parsing import (
+    check_curve_matches_turbine,
+    extend_turbines,
+    parse_power_curve,
+    parse_turbines,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -21,12 +26,14 @@ class SeedResult:
     curve_points_inserted: int
 
 
-def seed_database(connection: Connection, seed_dir: Path) -> SeedResult:
+def seed_database(connection: Connection, seed_dir: Path, turbine_count: int = 0) -> SeedResult:
     """Insert seed data with ON CONFLICT DO NOTHING; a second run inserts nothing.
 
     Runs inside the caller's transaction.
     """
-    turbines = parse_turbines((seed_dir / TURBINES_FILE).read_text(encoding="utf-8"))
+    turbines = extend_turbines(
+        parse_turbines((seed_dir / TURBINES_FILE).read_text(encoding="utf-8")), turbine_count
+    )
     turbines_inserted = 0
     points_inserted = 0
 

@@ -230,7 +230,9 @@ Jede Regel ist eine eigene, einzeln testbare Funktion, die `(triggered, confiden
 | R4 Verschmutzung | moderate Abweichung (12–25 %, `DIAG_SOILING_MIN_PCT`/`DIAG_SOILING_MAX_PCT`), steigender Trend: Steigung der linearen Regression von `deviation_pct` aller gültigen Bins der letzten 7 Tage > 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`), R1–R3 lösen nicht aus (Yaw/Pitch/Temperatur unauffällig). Bei weniger als 7 Tagen Historie „nicht bewertbar" | Verschmutzung / Rotorblatt-Ineffizienz |
 | Fallback | keine Regel greift | Unklare Ursache – manuelle Prüfung empfohlen (Konfidenz fest **0,2**, `DIAG_FALLBACK_CONFIDENCE`) |
 
-**Konfidenz:** nachvollziehbar und im Code dokumentiert. Sie hängt davon ab, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, und wird auf [0, 1] begrenzt. Kein Zufall, kein Modell.
+**Konfidenz:** nachvollziehbar und im Code dokumentiert: `0,4 + 0,4 × min(1, Überschreitung) + 0,2 × Anteil stützender Bins`, begrenzt auf [0, 1]. Überschreitung relativ zur Schwelle: R1 (Median − 8°)/8°, R2 (Mittel − Grenze)/Toleranz, R3 (Mittel − 95 °C)/95 °C, R4 (Steigung − 0,5)/0,5. Kein Zufall, kein Modell.
+
+**Bewertbarkeit:** R1–R3 brauchen mindestens `DIAGNOSIS_MIN_BINS` (3) Bins, R2 davon mindestens 3 unterhalb Nennwind. R4 braucht `DIAG_SOILING_HISTORY_DAYS` (7) Tage Daten der Turbine (erster Bin bis Ende des Diagnosefensters); die Regression nutzt alle bewertbaren Bins dieser 7 Tage. Nicht bewertbare Regeln erzeugen keinen Eintrag; ihr Grund erscheint im Text der Rückfall-Diagnose. Stimmt das Ergebnis mit den gespeicherten Einträgen überein, wird nichts geschrieben.
 
 **`indicator_details`:** vollständige deutsche Sätze mit echten Zahlen, z. B.
 „Mittlerer Yaw-Fehler 21,3° (Schwelle 8°) über 3 Messintervalle, Streuung 1,4°. Ist-Leistung im Mittel 17 % unter Soll-Kennlinie."
@@ -267,13 +269,13 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 |---|---|
 | T1 | gesund |
 | T2 | systematischer Yaw-Error **20°** ab Tag 6 (cos³(20°) ≈ 0,83 → ~17 % Verlust, Severity `low`) |
-| T3 | schleichende Verschmutzung: Leistung sinkt linear über die 8 Backfill-Tage bis ~15 % |
-| T4 | Pitch-Fehlstellung (Pitch ~8°, Leistung entsprechend reduziert) |
-| T5+ | gesund |
+| T3 | schleichende Verschmutzung: Leistung sinkt linear über die 8 Backfill-Tage bis ~15 %, danach konstant |
+| T4 | Pitch-Fehlstellung ab Tag 7: Pitch +8°, Leistung × (1 − 2,5 %/° × 8°) = **−20 %** bei jeder Windgeschwindigkeit (Demo-Annahme, `SIM_PITCH_LOSS_PCT_PER_DEG`) |
+| T5+ | gesund (Seed und Simulator erzeugen T5 … Tn als Kopie von T1 mit IDs `00000000-0000-4000-8000-<n>`) |
 
 **Ereignisse (alle Parameter per `.env`):**
-- Sturmphase an Tag 5, Dauer 3 h (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
-- Böen: 3-Minuten-Leistungseinbrüche um 30 %, mehrmals täglich → dürfen **keinen** Alarm auslösen
+- Sturmphase an Tag 5 ab Stunde 12 (ab Tagesbeginn), Dauer 3 h, Wind 28 m/s (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
+- Böen: 3-Minuten-Leistungseinbrüche um 30 % auf allen Turbinen, im Mittel 4 pro Tag (Zufallsstrom mit eigenem Seed) → dürfen **keinen** Alarm auslösen
 - `SIM_MALFORMED_RATE` (Default 2 %): fehlerhafte Nachrichten (negativer Wind, fehlender Timestamp, unbekannte Turbine) → landen in der DLQ
 
 ---
@@ -348,3 +350,20 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M6 | Diagnostic Engine + Tests, Simulator-Szenarien vollständig (T4 zuletzt) | Yaw-Event mit Indikatortext |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | Alle Dashboard-Seiten funktionieren |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |
+
+---
+
+## 13. Bekannte Einschränkungen
+
+- **Windabhängige Verzerrung der Abweichung (Folge von C1):** P_soll wird aus dem *mittleren* Bin-Wind interpoliert, die Ist-Leistung ist aber der Mittelwert der Leistungen bei schwankendem Wind (Jensen-Ungleichung).
+  - Im konvexen Kennlinienbereich (4–8 m/s) liegt die Ist-Leistung systematisch *über* dem Soll.
+  - Im konkaven Knick vor Nennwind (9–12 m/s) liegt sie leicht *darunter*.
+  - Gemessen in M5 an 4 gesunden Turbinen über 8 Tage (3.851 bewertbare Bins):
+    - Mittel −0,73 %, Standardabweichung 1,51 %
+    - bei 4 m/s im Mittel −2,6 % (Minimum −18,7 %)
+    - bei 9–12 m/s im Mittel +0,2 bis +0,7 % (Maximum +3,7 %)
+    - größtes Fenster-Mittel +2,34 %
+  - Fehlalarme entstehen dadurch nicht. Echte Verluste knapp über der Schwelle (z. B. 15 % Verschmutzung) können bei schwachem Wind aber unter die Close-Schwelle rutschen; das Event schließt dann und öffnet erneut (Flattern).
+- **Böen plus moderater Verlust:** Eine Böe (30 % × 3 min) senkt einen 10-Min-Bin um bis zu 9 %. Zusammen mit einer moderaten Unterleistung kann das Fenster-Mittel (2 Bins) kurz über 12 % steigen.
+  - Bei gesunden Turbinen bleibt es darunter: größtes Fenster-Mittel mit Böe 9,23 % (M6).
+  - Zur Wahl der Gegenmaßnahme siehe PROGRESS.md (M6, Flatter-Check).

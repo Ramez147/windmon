@@ -54,6 +54,23 @@ class SimSettings(BaseSettings):
     sim_gen_temp_load_rise_c: float = 30.0
     sim_gen_temp_noise_std_c: float = 1.0
 
+    # Fault scenarios (SPEC §7); "day n" = n-th 24 h block from the backfill start
+    sim_t2_yaw_error_deg: float = 20.0
+    sim_t2_yaw_start_day: float = 6.0
+    sim_t3_soiling_final_loss_pct: float = 15.0
+    sim_t3_soiling_ramp_days: float = Field(default=8.0, gt=0)
+    sim_t4_pitch_offset_deg: float = 8.0
+    sim_t4_pitch_start_day: float = 7.0
+    sim_pitch_loss_pct_per_deg: float = 2.5
+    # Events
+    sim_storm_day: float = 5.0
+    sim_storm_start_hour: float = 12.0
+    sim_storm_duration_h: float = 3.0
+    sim_storm_wind_ms: float = 28.0
+    sim_gusts_per_day: float = 4.0
+    sim_gust_duration_s: float = 180.0
+    sim_gust_drop_pct: float = 30.0
+
     @property
     def amqp_url(self) -> str:
         return (

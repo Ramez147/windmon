@@ -100,3 +100,25 @@ def check_curve_matches_turbine(curve: list[CurvePoint], turbine: TurbineSeed) -
             f"power curve of turbine {turbine.name} must end at rated power "
             f"{turbine.rated_power_kw} kW (peak {peak} kW, last {curve[-1].power_kw} kW)"
         )
+
+
+def extend_turbines(turbines: list[TurbineSeed], count: int) -> list[TurbineSeed]:
+    """Pad to `count` turbines with healthy copies of the first one (T5, T6, ...).
+
+    Ids follow the seed pattern 00000000-0000-4000-8000-<n:012d>; the simulator
+    generates the same ids (simulator/windsim/seed.py).
+    """
+    if count <= len(turbines):
+        return turbines
+    template = turbines[0]
+    extra = [
+        template.model_copy(
+            update={
+                "id": uuid.UUID(f"00000000-0000-4000-8000-{n:012d}"),
+                "name": f"T{n}",
+                "location": f"Demo-Windpark (simuliert), Standort {n}",
+            }
+        )
+        for n in range(len(turbines) + 1, count + 1)
+    ]
+    return [*turbines, *extra]

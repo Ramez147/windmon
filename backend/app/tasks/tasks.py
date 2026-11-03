@@ -19,6 +19,7 @@ from app.tasks.celery_app import (
     TASK_DIAGNOSE,
     celery_app,
 )
+from app.tasks.diagnosis import diagnose_event
 
 logger = logging.getLogger(__name__)
 
@@ -71,8 +72,7 @@ def analyze_turbine_task(turbine_id: str) -> None:
 
 @celery_app.task(name=TASK_DIAGNOSE)
 def diagnose_event_task(event_id: str) -> None:
-    # M6: rule-based diagnostic engine, replaces the event's diagnostic_log rows
-    logger.info("diagnosis stub: event %s", uuid.UUID(event_id))
+    diagnose_event(_engine(), get_settings(), uuid.UUID(event_id))
 
 
 @celery_app.task(name=TASK_CLEANUP)

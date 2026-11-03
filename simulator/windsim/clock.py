@@ -93,6 +93,7 @@ class Simulation:
     async def run(self, max_steps: int | None = None) -> None:
         start = backfill_start(self._now(), self._backfill_days, self._align_s)
         self.start = start
+        self._model.begin(start)
         logger.info("simulation starts at %s (backfill %.2f days)", start, self._backfill_days)
         real_start = last_log = self._monotonic()
         t, steps = start, 0

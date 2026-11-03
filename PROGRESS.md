@@ -10,7 +10,7 @@
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | ✅ erledigt |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | ✅ erledigt |
 | M5 | Power-Curve-Analyzer, Events | ✅ erledigt |
-| M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | offen |
+| M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | ✅ erledigt (T3-Flattern: Option offen, Entscheidung Nutzer) |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | offen |
 | M8 | Smoke-Test, README, CI, Aufräumen | offen |
 
@@ -170,6 +170,51 @@
 - **Prüfung 4, Idempotenz im Stack:** 8 zusätzliche `analyze_turbine`-Läufe; Events, Event-IDs, `deviation_pct` und `analyzed_at` sind unverändert (MD5).
 - Hinweis: Die Stack-DB enthält seit dem Kill-Test die synthetisch veränderten T2/T3-Bins und 2 Events. Vor M6 also `docker compose down -v`.
 
+### M6 – erledigt
+- **Pure Regeln** (`app/diagnostics/`, test-first, 39 Unit-Tests):
+  - `rules.py`: R1–R4, jede Regel eine eigene Funktion mit Status triggered / not_triggered / not_assessable.
+  - Konfidenz-Formel: `0,4 + 0,4 × min(1, Überschreitung) + 0,2 × Anteil stützender Bins`, im Modul dokumentiert.
+  - `engine.py`: Findings absteigend nach Konfidenz; der Fallback (0,2) kommt nur, wenn keine Regel auslöst.
+  - `texts.py`: deutsche Sätze mit Dezimalkomma, Schwellen und Anzahl Messintervalle.
+- **Adapter** `app/tasks/diagnosis.py`:
+  - Eine Transaktion; dieselbe Turbinen-Sperre wie die Analyse (`lock_turbine`), also nie parallel zur Analyse derselben Turbine.
+  - Diagnosefenster = letzte max(2, 3) gültige, analysierte Bins des Events. R4-Historie = bewertbare Bins der 7 Tage vor dem Fensterende; Historienlänge = erster Bin der Turbine bis Fensterende.
+  - Ersetzt die DiagnosticLog-Zeilen nur, wenn sich das Ergebnis ändert; sonst ist der Lauf ein No-op.
+- **Seed/Validierung:** Bei `SIM_TURBINE_COUNT > 4` erzeugen Seed (`extend_turbines`) und Simulator dieselben gesunden Kopien von T1 (T5 …, IDs `…-<n:012d>`); die Registry übernimmt sie beim Refresh.
+- **Simulator** (`windsim/model.py`, alle Parameter in `.env`, deterministisch):
+  - T2: Yaw +20° ab Tag 6, Leistung × cos³.
+  - T3: Verschmutzung linear auf 15 % über 8 Tage, danach konstant.
+  - T4: Pitch +8° ab Tag 7, Verlust 2,5 %/° → **20 %** (Demo-Annahme, bei jeder Windgeschwindigkeit). Gemessen: Event-Maximum 24,6 %, Live-Bins 19,9–20,8 %, also sicher über 12 %.
+  - Sturm an Tag 5 ab Stunde 12 für 3 h mit 28 m/s.
+  - Böen: 30 % × 180 s auf allen Turbinen, im Mittel 4 pro Tag, eigener Zufallsstrom.
+- `scripts/check.sh` grün: Backend 282 Tests (`diagnostics` 93–100 %), Simulator 31 Tests.
+- **Prüfung 5, Live-Betrieb** (16:25–16:41, zwei neue Live-Bins 16:20 und 16:30): T2-, T3- und T4-Events bleiben offen. Diagnosen nach jedem Bin neu geschrieben und stabil: T2 R1 1,00, T3 R4 1,00, T4 R2 0,84.
+- **Prüfung 4, Kill-Test Diagnose:**
+  - Ein erster Versuch traf nicht (die Sperr-Sitzung startete zu spät) und ist daher nicht gewertet.
+  - Zweiter Versuch mit nachweislich gewährter Sperre auf `diagnostic_log`: 1 Diagnose-Transaktion hing am DELETE, die übrigen hinter der Turbinen-Sperre. Nach dem SIGKILL gab es 0 Zeilen.
+  - Nach dem Neustart: MD5-identisch zur Referenz, 11 Zeilen, keine Duplikate.
+  - Zwei weitere Diagnose-Runden: IDs und `created_at` unverändert (No-op).
+
+### M6 – Stack-Lauf 1 (Defaults), Ergebnisse
+- T1 0 Events; T2 1 Event, R1 Konfidenz 1,00; T4 1 Event, R2 Konfidenz 0,84 (21–24,6 %). Kein Event im Sturm (72 Sturm-Bins).
+- **T3 flattert: 9 Events.** 8 kurze `low`-Events (12,1–13,9 %) an Tag 2–7 mit Fallback-Diagnose, dann R4 (Konfidenz 1,00) ab 11-02.
+- Ursache überwiegend Böen (30 % × 3 min = bis 9 % im Bin) plus Verschmutzung; Rest-Flattern durch die Windverzerrung.
+- **Offline-Messung** (gleiche pure Funktionen, Baseline reproduziert den Stack exakt). Events bei T3:
+  - Baseline: 9
+  - A: Endverlust 20 %: 9
+  - B: Fenster 3: 4
+  - C: A + B: 4
+  - ohne Böen: 2
+  - D: Böen 15 %: 2
+  - E: D + Fenster 3: 2
+  - F: Fenster 4: 2
+  - G: Böen 15 % + Endverlust 20 %: 5
+  - **H: Fenster 3 + Böen 15 % + Endverlust 20 %: 1** (ab 10-31 08:00)
+  - T1, T2 und T4 sind in allen Varianten unverändert (0, 1, 1). **Entscheidung beim Nutzer.**
+- Böen-Robustheit T1: größtes Fenster-Mittel mit Böe 9,23 % (ohne Böe 5,13 %), Abstand zur Schwelle 2,77 Prozentpunkte.
+- Laufzeit: ab Simulator-Start 8:23 min, bis alles analysiert ist. Davon Ingest ~5:07 min (~920 Nachrichten/s), danach hängen Aggregation und Analyse ~3 min hinterher. **§11 ist damit nicht erfüllt.** Mögliche Hebel (nicht umgesetzt): eigener Worker für `windmon.analysis`, höhere Worker-Concurrency, Hebel 2 (zweite Ingestion-Instanz); vorher Messung auf ruhiger VM, wegen des Startstillstands.
+- Beobachtung beim Start: Alle Python-Container standen nach einem großen Image-Build ~6,5 min vor ihrer ersten Logzeile, Postgres und RabbitMQ liefen bereits. Vermutlich Ressourcenengpass in der Docker-VM (4 CPUs, 3,8 GB); noch nicht reproduziert.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
@@ -235,6 +280,14 @@
 - **B11:** R3 nutzt den Temperatur-Mittelwert im Diagnose-Fenster. „Leistungsrückgang“ heißt: Das Event existiert, es gibt keine eigene Schwelle.
 - **B12:** R4-Trend = lineare Regression der `deviation_pct` gültiger Bins über 7 Tage, Schwelle 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`). R4 darf als einzige Regel über das Event-Fenster hinausschauen. SPEC §5.3 ist entsprechend angepasst.
 - **B13:** Die Konfidenz-Formel richtet sich danach, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, begrenzt auf [0, 1]; dokumentiert im Code. Fallback = 0,2. Regeln beeinflussen sich nicht gegenseitig.
+
+### M6-Entscheidungen (in SPEC §5.3/§7/§13 eingearbeitet)
+- R2 braucht mindestens 3 Bins unterhalb Nennwind (sonst nicht bewertbar); Nennwind = erster Kennlinienpunkt mit Nennleistung (12 m/s).
+- R1-Streuung = Stichproben-Standardabweichung der *vorzeichenbehafteten* Yaw-Bin-Mittel; die Schwelle gilt für den Median der Beträge.
+- T4-Verlustmodell 2,5 %/° Pitch-Versatz bei jeder Windgeschwindigkeit, damit das Event nicht flattert, wenn einzelne Bins über Nennwind liegen.
+- Böen als Zufallsprozess (im Mittel 4/Tag) mit eigenem Seed-Strom, damit sich das gesunde Wind-/Leistungsrauschen nicht verschiebt.
+- Die Konfidenz wird auf 4 Stellen gerundet, damit der No-op-Vergleich mit der DB stabil ist.
+- Ruff erlaubt den Gedankenstrich „–“ (Spec-Text der Fallback-Ursache).
 
 ### M5-Entscheidungen (in SPEC §3/§5.2 eingearbeitet)
 - Event-`start_time` = Beginn des ersten Bins im auslösenden Fenster. Beispiel: Der Einbruch bei T3 −30 % beginnt um 15:10; das Fenster (15:00: 0 %, 15:10: 30 %) hat das Mittel 15 % > 12 %, also ist der Start 15:00. Bei T2 −20 % ist das Fenster-Mittel (0+20)/2 = 10 % kein Auslöser, also ist der Start 15:10.

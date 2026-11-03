@@ -33,9 +33,11 @@ def test_curve_interpolates_and_is_constant_above_rated(turbines: list[TurbineSp
     assert curve.rated_wind_ms == 12.0
 
 
-def test_turbine_count_beyond_seed_is_an_error() -> None:
-    with pytest.raises(ValueError, match="SIM_TURBINE_COUNT"):
-        load_turbines(SEED_DIR, 5)
+def test_turbines_beyond_seed_are_healthy_copies_with_seed_ids() -> None:
+    turbines = load_turbines(SEED_DIR, 6)
+
+    assert [t.name for t in turbines] == ["T1", "T2", "T3", "T4", "T5", "T6"]
+    assert str(turbines[5].id) == "00000000-0000-4000-8000-000000000006"
 
 
 # --- healthy model ---------------------------------------------------------
@@ -72,7 +74,9 @@ def test_one_day_of_healthy_samples_stays_within_validation_ranges(
 def test_healthy_power_follows_the_curve_on_average(
     settings: SimSettings, turbines: list[TurbineSpec]
 ) -> None:
-    samples = run_model(ParkModel(settings, turbines), 8640)
+    # healthy T1 only, without gusts: the fault scenarios would bias the ratio
+    healthy = settings.model_copy(update={"sim_gusts_per_day": 0.0})
+    samples = run_model(ParkModel(healthy, turbines[:1]), 8640)
     curve = turbines[0].curve
     ratios = [
         s["active_power_kw"] / curve.power_at(s["wind_speed_ms"])

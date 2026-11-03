@@ -11,6 +11,18 @@ class ReferenceCurve:
     rated_power_kw: float
     cut_in_speed_ms: float
 
+    @property
+    def rated_wind_ms(self) -> float:
+        """Lowest support point at which the curve reaches rated power."""
+        return next(
+            (
+                w
+                for w, p in zip(self.wind_speeds, self.powers, strict=True)
+                if p >= self.rated_power_kw
+            ),
+            self.wind_speeds[-1],
+        )
+
     def expected_power(self, wind_speed_ms: float) -> float:
         """Linear interpolation; 0 below cut-in, rated power beyond the last point."""
         if wind_speed_ms < self.cut_in_speed_ms:

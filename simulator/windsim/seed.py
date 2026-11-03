@@ -53,10 +53,10 @@ def parse_curve(text: str) -> PowerCurve:
 
 def load_turbines(seed_dir: Path, count: int) -> list[TurbineSpec]:
     data = json.loads((seed_dir / "turbines.json").read_text(encoding="utf-8"))["turbines"]
-    if count > len(data):
-        raise ValueError(
-            f"SIM_TURBINE_COUNT={count} but only {len(data)} turbines are seeded in turbines.json"
-        )
+    # Beyond turbines.json: healthy copies of the first turbine with the same ids the
+    # backend seed generates (backend/app/seed/parsing.py, extend_turbines)
+    for n in range(len(data) + 1, count + 1):
+        data.append({**data[0], "id": f"00000000-0000-4000-8000-{n:012d}", "name": f"T{n}"})
     curves: dict[str, PowerCurve] = {}
     turbines = []
     for entry in data[:count]:

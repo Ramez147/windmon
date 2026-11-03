@@ -36,7 +36,7 @@ def run(settings: Settings) -> None:
         logger.info("running migrations")
         command.upgrade(alembic_config(settings.database_url), "head")
         with engine.begin() as connection:
-            seed_database(connection, settings.seed_dir)
+            seed_database(connection, settings.seed_dir, settings.sim_turbine_count)
     finally:
         engine.dispose()
 

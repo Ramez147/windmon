@@ -11,6 +11,7 @@ from app.seed.parsing import (
     SeedError,
     TurbineSeed,
     check_curve_matches_turbine,
+    extend_turbines,
     parse_power_curve,
     parse_turbines,
 )
@@ -151,3 +152,14 @@ def test_shipped_seed_files_are_consistent() -> None:
     for turbine in turbines:
         curve = parse_power_curve((SEED_DIR / turbine.power_curve).read_text(encoding="utf-8"))
         check_curve_matches_turbine(curve, turbine)
+
+
+def test_extend_turbines_adds_healthy_copies_with_seed_ids() -> None:
+    [first] = parse_turbines(turbines_json(turbine_dict()))
+
+    extended = extend_turbines([first], 3)
+
+    assert [t.name for t in extended] == ["T1", "T2", "T3"]
+    assert extended[2].id == uuid.UUID("00000000-0000-4000-8000-000000000003")
+    assert extended[2].rated_power_kw == first.rated_power_kw
+    assert extend_turbines([first], 1) == [first]

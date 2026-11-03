@@ -76,6 +76,22 @@ class Settings(BaseSettings):
     event_stale_close_hours: float = 24.0
     analysis_max_bins_per_run: int = 1000
 
+    # Diagnostic engine (SPEC §5.3)
+    diagnosis_min_bins: int = 3
+    diag_yaw_median_deg: float = 8.0
+    diag_yaw_max_std_deg: float = 3.0
+    expected_pitch_below_rated_deg: float = 0.0
+    diag_pitch_tolerance_deg: float = 5.0
+    diag_gen_temp_max_c: float = 95.0
+    diag_soiling_min_pct: float = 12.0
+    diag_soiling_max_pct: float = 25.0
+    diag_soiling_trend_pct_per_day: float = 0.5
+    diag_soiling_history_days: float = 7.0
+    diag_fallback_confidence: float = 0.2
+
+    # Seed: turbines beyond turbines.json are generated as healthy copies of T1
+    sim_turbine_count: int = 4
+
     # Celery
     celery_worker_concurrency: int = 2
 
