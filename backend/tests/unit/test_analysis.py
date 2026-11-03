@@ -146,6 +146,38 @@ def test_gust_shorter_than_five_minutes_does_not_trigger() -> None:
     assert actions == []
 
 
+def test_stress_gust_of_thirty_percent_on_healthy_turbine_does_not_trigger() -> None:
+    # 30 % for 3 min = up to 9 % in one 10-min bin. Worst case on top: the positive
+    # bias near rated wind (+3.7 %, M5) in both window bins -> mean (12.7 + 3.7) / 2.
+    # Measured in the stack (M6): max window mean with a 30 % gust 9.23 % (T1),
+    # i.e. 2.77 percentage points below the 12 % threshold.
+    one_bin: list[float | None] = [0.5, 3.7, 9.0 + 3.7, 3.7, 0.2]
+    split: list[float | None] = [0.5, 4.5 + 3.7, 4.5 + 3.7, 0.3]  # gust across a bin boundary
+
+    assert run(one_bin)[1] == []
+    assert run(split)[1] == []
+
+
+def test_deviation_oscillating_between_nine_and_thirteen_stays_one_event() -> None:
+    # window means after opening: 11, 11, 11, ... -> never below close (10)
+    series: list[float | None] = [13.0, 13.0, *([9.0, 13.0] * 6)]
+    _, actions = run(series)
+
+    assert [k for _, k in kinds(actions)].count("EventOpened") == 1
+    assert "EventClosed" not in [k for _, k in kinds(actions)]
+
+
+def test_oscillating_event_closes_once_it_falls_below_close_threshold() -> None:
+    _, actions = run([13.0, 13.0, 9.0, 13.0, 9.0, 9.0])
+
+    assert [k for _, k in kinds(actions)] == ["EventOpened"] + ["EventContinued"] * 3 + [
+        "EventClosed"
+    ]
+    closed = actions[-1][1]
+    assert isinstance(closed, EventClosed)
+    assert closed.end_time == T0 + 6 * BIN
+
+
 def test_filtered_bins_never_trigger() -> None:
     # storm / low wind / status: not assessable, regardless of the actual power
     _, actions = run([None] * 30)

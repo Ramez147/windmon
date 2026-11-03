@@ -275,7 +275,7 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 
 **Ereignisse (alle Parameter per `.env`):**
 - Sturmphase an Tag 5 ab Stunde 12 (ab Tagesbeginn), Dauer 3 h, Wind 28 m/s (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
-- Böen: 3-Minuten-Leistungseinbrüche um 30 % auf allen Turbinen, im Mittel 4 pro Tag (Zufallsstrom mit eigenem Seed) → dürfen **keinen** Alarm auslösen
+- Böen: 3-Minuten-Leistungseinbrüche um 15 % (`SIM_GUST_DROP_PCT`, Akzeptanzfall „15 % für < 5 Min“ aus §5.2) auf allen Turbinen, im Mittel 4 pro Tag (Zufallsstrom mit eigenem Seed) → dürfen **keinen** Alarm auslösen. 30 % bleibt als Stresstest: auch dann kein Alarm bei gesunden Turbinen (größtes Fenster-Mittel 9,23 %, 2,77 Prozentpunkte unter der Schwelle)
 - `SIM_MALFORMED_RATE` (Default 2 %): fehlerhafte Nachrichten (negativer Wind, fehlender Timestamp, unbekannte Turbine) → landen in der DLQ
 
 ---
@@ -366,4 +366,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
   - Fehlalarme entstehen dadurch nicht. Echte Verluste knapp über der Schwelle (z. B. 15 % Verschmutzung) können bei schwachem Wind aber unter die Close-Schwelle rutschen; das Event schließt dann und öffnet erneut (Flattern).
 - **Böen plus moderater Verlust:** Eine Böe (30 % × 3 min) senkt einen 10-Min-Bin um bis zu 9 %. Zusammen mit einer moderaten Unterleistung kann das Fenster-Mittel (2 Bins) kurz über 12 % steigen.
   - Bei gesunden Turbinen bleibt es darunter: größtes Fenster-Mittel mit Böe 9,23 % (M6).
-  - Zur Wahl der Gegenmaßnahme siehe PROGRESS.md (M6, Flatter-Check).
+  - Seit M6b ist der Simulator-Default 15 %, damit verschwindet der Böen-Anteil am Flattern.
+- **Flattern bei Verlusten nahe der Schwelle (offen):** Eine Abweichung, die langsam durch 12 % wandert (T3: ~1,9 %/Tag) oder nur wenige Prozentpunkte darüber liegt (T3 ~15 %, T2 ~17 %), schwankt mit Wind und Böen um die Schließschwelle. Das Event schließt dann und öffnet erneut.
+  - Offline über 6 Startzeiten gemessen (M6b): Weder `CLOSE_THRESHOLD_PCT` 9/8/7 noch Fenster 3, `MIN_EXPECTED_POWER_PCT=10` oder ein Endverlust von 20 % liefern robust genau ein Event je Fehlerturbine.
+  - Robust wirkt nur eine Zusammenführungsregel (Wiederöffnen innerhalb von 24 h setzt das vorige Event fort). Das ist eine Änderung am Lebenszyklus und noch nicht entschieden.

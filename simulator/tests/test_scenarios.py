@@ -109,10 +109,11 @@ def test_storm_on_day_five_stops_all_turbines_with_zero_power(
     assert all(s["status_flag"] == "OPERATING" for r in after for s in r)
 
 
+@pytest.mark.parametrize("drop", [15.0, 30.0], ids=["default_15", "stress_30"])
 def test_gusts_drop_power_on_all_turbines_for_three_minutes(
-    settings: SimSettings, turbines: list[TurbineSpec]
+    settings: SimSettings, turbines: list[TurbineSpec], drop: float
 ) -> None:
-    model = model_at(calm(settings, sim_gusts_per_day=40.0), turbines, 1)
+    model = model_at(calm(settings, sim_gusts_per_day=40.0, sim_gust_drop_pct=drop), turbines, 1)
     rows = samples_at(model, START, n=6 * 60 * 24)
 
     assert model.gust_starts
@@ -120,8 +121,13 @@ def test_gusts_drop_power_on_all_turbines_for_three_minutes(
     index = int((first - START).total_seconds() // 10)
     during = rows[index : index + 18]
     for row in during:
-        assert row[0]["active_power_kw"] == pytest.approx(P8 * 0.7, rel=0.02)
-        assert row[3]["active_power_kw"] == pytest.approx(P8 * 0.7, rel=0.02)
+        assert row[0]["active_power_kw"] == pytest.approx(P8 * (1 - drop / 100), rel=0.02)
+        assert row[3]["active_power_kw"] == pytest.approx(P8 * (1 - drop / 100), rel=0.02)
+
+
+def test_gust_drop_default_is_the_acceptance_case(settings: SimSettings) -> None:
+    # SPEC §5.2: "15 % for < 5 min" must not alarm; 30 % is kept as a stress test
+    assert settings.sim_gust_drop_pct == 15.0
 
 
 def test_gusts_happen_several_times_a_day_on_average(

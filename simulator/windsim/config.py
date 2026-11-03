@@ -69,7 +69,8 @@ class SimSettings(BaseSettings):
     sim_storm_wind_ms: float = 28.0
     sim_gusts_per_day: float = 4.0
     sim_gust_duration_s: float = 180.0
-    sim_gust_drop_pct: float = 30.0
+    # 15 %: the acceptance case "15 % for < 5 min" (SPEC §5.2); 30 % is the stress test
+    sim_gust_drop_pct: float = 15.0
 
     @property
     def amqp_url(self) -> str:

@@ -215,6 +215,37 @@
 - Laufzeit: ab Simulator-Start 8:23 min, bis alles analysiert ist. Davon Ingest ~5:07 min (~920 Nachrichten/s), danach hängen Aggregation und Analyse ~3 min hinterher. **§11 ist damit nicht erfüllt.** Mögliche Hebel (nicht umgesetzt): eigener Worker für `windmon.analysis`, höhere Worker-Concurrency, Hebel 2 (zweite Ingestion-Instanz); vorher Messung auf ruhiger VM, wegen des Startstillstands.
 - Beobachtung beim Start: Alle Python-Container standen nach einem großen Image-Build ~6,5 min vor ihrer ersten Logzeile, Postgres und RabbitMQ liefen bereits. Vermutlich Ressourcenengpass in der Docker-VM (4 CPUs, 3,8 GB); noch nicht reproduziert.
 
+### M6b Thema 1 – T3-Flattern (Böen 15 %, Messungen, Entscheidung offen)
+- **Umgesetzt:** `SIM_GUST_DROP_PCT` Default **15** (Akzeptanzfall §5.2).
+- **Neue Tests:**
+  - 30-%-Stresstest im Simulator und im Analyzer (gesunde Turbine, Worst Case mit +3,7 % Knick-Bias: kein Event; im Stack gemessen 9,23 %, Abstand 2,77 Prozentpunkte).
+  - Hysterese: Pendeln 9 ↔ 13 % bleibt ein Event; zwei Bins bei 9 % schließen es.
+  - Die bestehenden Lebenszyklus-Tests bleiben grün.
+- `CLOSE_THRESHOLD_PCT` bleibt **10**: Kein anderer Wert erreicht das Ziel robust (siehe unten).
+- **Offline-Messung**, immer Böen 15 %, Endverlust 15 %, pure Funktionen. Die Baseline (Böe 30 %, close 10) reproduziert den M6-Stack: T3 = 9.
+
+  Ursprüngliche Startzeit (10-26 16:10):
+
+  | Variante | T1 | T2 | T3 | T4 | Erkennung T2 / T4 |
+  |---|---|---|---|---|---|
+  | Fenster 2, close 10 | 0 | 1 | 2 | 1 | 20 / 20 min |
+  | Fenster 2, close 9 | 0 | 1 | 2 | 1 | 20 / 20 min |
+  | Fenster 2, close 8 | 0 | 1 | 1 | 1 | 20 / 20 min |
+
+  Robustheit über 6 Startzeiten (+0/4/8/12/16/20 h), T3-Events je Start:
+
+  | Variante | T3 | Sonstiges |
+  |---|---|---|
+  | Fenster 2, close 9 / 8 / 7 | 2–4 / 1–4 / 1–4 | T2 bei +12 h 2 Events (close 9 und 8) |
+  | Fenster 3, close 10 / 9 / 8 | 1–4 / 1–3 / 1–3 | Erkennung T2 30 statt 20 min (+10 min), T4 20 min |
+  | `MIN_EXPECTED_POWER_PCT=10`, close 10 / 8 | 2–6 / 1–3 | T2-Erkennung teils 40 min |
+  | Endverlust 20 %, close 10 / 8 | 3–9 / 2–3 | T2 teils 2 Events |
+  | **Zusammenführung 24 h, close 10, Fenster 2** | **1 bei allen 6** | T1 0, T2 1, T4 1 bei allen 6; Latenz unverändert |
+  | Zusammenführung 12 h | 1–2 | |
+
+- **Ursache:** T3 wandert mit ~1,9 %/Tag durch die Schwelle und endet nur 3 Prozentpunkte darüber. Windabhängige Verzerrung und Rauschen schieben das Fenster-Mittel immer wieder unter jede Schließschwelle. Das ist ein Problem des Lebenszyklus, kein Parameterproblem.
+- **Vorschlag (nicht umgesetzt, neue Regel → Entscheidung Nutzer):** `EVENT_MERGE_GAP_HOURS=24`. Öffnet innerhalb von 24 h Event-Time nach dem Schließen ein neues Event derselben Turbine, wird stattdessen das vorige Event wieder geöffnet und fortgeschrieben. Kleinste wirksame Änderung: betrifft nur das Schließen/Wiederöffnen, nicht Erkennung oder Schwellen; 24 h passt zu `EVENT_STALE_CLOSE_HOURS`.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
