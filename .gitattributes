@@ -1,0 +1,4 @@
+# Force LF everywhere so shell scripts and configs work inside Linux containers
+* text=auto eol=lf
+*.png binary
+*.jpg binary

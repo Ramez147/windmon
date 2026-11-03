@@ -1,0 +1,13 @@
+# Build context is the repo root; keep it small and free of secrets
+.git
+.github
+.env
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.coverage
+**/htmlcov
+**/*.egg-info
