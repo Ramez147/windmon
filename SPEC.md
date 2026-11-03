@@ -1,6 +1,7 @@
 # WindMon – MVP-Spezifikation
 
-> Zweck: Diese Datei ist der Auftrag an Claude Code. Sie am besten als `SPEC.md` im Repo-Root ablegen.
+> Zweck: Diese Datei ist der Auftrag an Claude Code und die **einzige verbindliche Quelle** für Anforderungen und fachliche Entscheidungen.
+> Stand: 2026-11-03, inklusive aller in der Planungsphase getroffenen Entscheidungen (A1–A5, B1–B15, C1–C8). `PROGRESS.md` protokolliert Fortschritt und Entscheidungshistorie; bei Abweichungen gilt diese Spec.
 > Code, Bezeichner, Kommentare und Commit-Messages auf **Englisch**; UI-Texte, Diagnose-Texte und README auf **Deutsch**.
 
 ---
@@ -11,7 +12,7 @@
 2. Arbeite die Meilensteine aus Abschnitt 12 **nacheinander** ab. Nach jedem Meilenstein: Tests und Linter ausführen, `docker compose up --build` prüfen, committen.
 3. Domänenlogik (Validierung, Filter, Power-Curve-Analyzer, Diagnose-Regeln) wird als **reine Funktionen ohne I/O** geschrieben und **test-first** entwickelt (TDD). Datenbank, RabbitMQ und FastAPI sind dünne Adapter darum herum.
 4. Erfinde keine Fachwerte. Wo diese Spec einen Wert festlegt, gilt er. Wo etwas fehlt oder widersprüchlich ist, frage nach, statt zu raten. Alle Schwellwerte kommen aus der Konfiguration (`.env`), nicht aus dem Code.
-5. Halte `CLAUDE.md` (Befehle, Konventionen, Architektur-Kurzfassung) und `PROGRESS.md` (erledigt / offen / Entscheidungen) aktuell.
+5. Halte `CLAUDE.md` (Befehle, Konventionen, Architektur-Kurzfassung) und `PROGRESS.md` (erledigt / offen / Entscheidungen) aktuell. Neue fachliche Entscheidungen werden **in diese Spec** eingearbeitet und in `PROGRESS.md` protokolliert.
 
 ---
 
@@ -31,13 +32,13 @@ Hybride Architektur: ereignisgesteuerter Datenstrom (RabbitMQ) plus modulares Fa
 
 ```
 Simulator ──AMQP──> RabbitMQ ──> Ingestion-Consumer ──> raw_telemetry (Postgres)
-                       │                                      │
-   POST /ingest ───────┘ (gleicher Validator,                 ▼
-   ungültig ──> DLQ       gleiche Queue)         Celery Beat (jede Minute)
-                                                              │
-                                   Aggregation + Schutzfilter (10-Min-Bins)
+ (Backfill 8 Tage,     │                                      │
+  dann Echtzeit)       │                                      ▼
+   POST /ingest ───────┘ (gleicher Validator,     Celery Beat (jede Minute)
+   ungültig ──> DLQ       gleiche Queue)                      │
+                                   Aggregation + Schutzfilter (10-Min-Bins, Event-Time)
                                                               ▼
-                                       telemetry_data ──> Power-Curve-Analyzer
+                                  telemetry_data ──Task-Chain──> Power-Curve-Analyzer
                                                               │ Event?
                                                               ▼
                                                    Diagnostic Engine ──> diagnostic_log
@@ -48,7 +49,8 @@ Dashboard (Streamlit) ──HTTP──> Gateway (Nginx) ──> Backend-API ─�
 
 | Service | Image / Build | Aufgabe |
 |---|---|---|
-| `gateway` | nginx:1.27-alpine | Reverse Proxy, Port 8080 → 80. `/` → dashboard (inkl. WebSocket-Upgrade für Streamlit, `/_stcore/stream`), `/api/` → backend |
+| `gateway` | nginx:1.27-alpine | Reverse Proxy, Port 8080 → 80. `/` → dashboard (inkl. WebSocket-Upgrade für Streamlit, `/_stcore/stream`), `/api/` → backend (Pfad unverändert durchgereicht) |
+| `migrate` | `./backend` (One-Shot) | Alembic-Migration auf `head`, danach idempotenter Seed. Läuft einmal und beendet sich; abhängige Services warten per `condition: service_completed_successfully` |
 | `backend` | `./backend` | FastAPI-API (nur Lesen + `POST /ingest`) |
 | `ingestion` | `./backend` (anderer Command) | AMQP-Consumer: validieren, persistieren, ack/nack |
 | `worker` | `./backend` (Celery) | Aggregation, Analyse, Diagnose |
@@ -58,11 +60,11 @@ Dashboard (Streamlit) ──HTTP──> Gateway (Nginx) ──> Backend-API ─�
 | `rabbitmq` | rabbitmq:3-management | Broker, Management-UI auf 15672 |
 | `postgres` | postgres:16-alpine | Persistenz, Volume |
 
-Alle Services mit **Healthchecks**; `depends_on` mit `condition: service_healthy`. Verbindungsaufbau zu RabbitMQ/Postgres mit Retry und Backoff.
+Build-Context für alle Images ist das **Repo-Root** (damit `db/seed/` erreichbar ist). Alle langlaufenden Services mit **Healthchecks**; `depends_on` mit `condition: service_healthy`. Verbindungsaufbau zu RabbitMQ/Postgres mit Retry und Backoff.
 
 ### Stack
 
-Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x (+ Alembic-Migrationen), aio-pika oder pika für AMQP, Celery (Broker: RabbitMQ), Streamlit + Plotly, pytest, ruff, mypy, GitHub Actions (Lint + Tests).
+Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x (+ Alembic-Migrationen, Treiber psycopg 3), aio-pika oder pika für AMQP, Celery (Broker: RabbitMQ, **kein Result-Backend**), Streamlit + Plotly, pytest, ruff, mypy, GitHub Actions (Lint + Tests).
 
 ### Projektstruktur (Monorepo)
 
@@ -71,7 +73,7 @@ windmon/
 ├── backend/
 │   ├── app/
 │   │   ├── api/            # FastAPI-Router
-│   │   ├── core/           # Config (pydantic-settings), Logging
+│   │   ├── core/           # Config (pydantic-settings), Logging, DB-Engine
 │   │   ├── schemas/        # Pydantic-Modelle (Eingang/Ausgang)
 │   │   ├── models/         # SQLAlchemy-Modelle
 │   │   ├── repositories/   # DB-Zugriff (Repository Layer)
@@ -79,48 +81,55 @@ windmon/
 │   │   ├── preprocessing/  # Schutzfilter, 10-Min-Aggregation (pure)
 │   │   ├── analysis/       # PowerCurveAnalyzer (pure)
 │   │   ├── diagnostics/    # Regelkatalog (pure)
+│   │   ├── seed/           # Seed-Parser (pure) + Loader
 │   │   └── tasks/          # Celery-Tasks (dünne Adapter)
 │   ├── alembic/
-│   ├── tests/
+│   ├── tests/              # unit/ (ohne DB) und integration/ (gegen Postgres)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── simulator/
 ├── dashboard/
 ├── gateway/nginx.conf
 ├── db/seed/                # Stammdaten + Referenz-Leistungskurve
-├── scripts/smoke_test.sh
+├── scripts/check.sh  scripts/smoke_test.sh
 ├── .github/workflows/ci.yml
 ├── docker-compose.yml
 ├── .env.example            # alle Variablen dokumentiert; .env nicht committen
-├── CLAUDE.md  PROGRESS.md  README.md
+├── SPEC.md  CLAUDE.md  PROGRESS.md  README.md
 ```
 
 ---
 
 ## 3. Datenmodell (PostgreSQL 16)
 
-Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüssel UUID.
+Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüssel UUID. Aufzählungen (`status_flag`, `filter_reason`, `severity`, `status`) als `VARCHAR` mit `CHECK`-Constraint.
 
 ### Turbine
-`id`, `name`, `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), **neu:** `rated_power_kw` (Float).
+`id`, `name` (unique), `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), `rated_power_kw` (Float).
 
-### PowerCurvePoint (neu – Soll-Kennlinie)
-`id`, `turbine_id` (FK), `wind_speed_ms`, `power_kw`. Die Soll-Leistung wird per **linearer Interpolation** zwischen den Stützpunkten berechnet; oberhalb Nennwind konstant `rated_power_kw`. Seed: generische ~2-MW-Kennlinie (Cut-in 3 m/s, Nennwind ≈ 12 m/s).
+### PowerCurvePoint (Soll-Kennlinie)
+`id`, `turbine_id` (FK), `wind_speed_ms`, `power_kw`. Unique (`turbine_id`, `wind_speed_ms`). Die Soll-Leistung wird per **linearer Interpolation** zwischen den Stützpunkten berechnet; oberhalb Nennwind konstant `rated_power_kw`.
 
-### RawTelemetry (neu – technische Zwischentabelle)
-Die validierten Rohsamples, Eingabe für die Aggregation. Felder wie TelemetryData plus `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (Default 7 Tage, Cleanup-Task).
+**Seed:** generische, **simulierte** 2-MW-Kennlinie (Cut-in 3 m/s, Nennwind 12 m/s, 2000 kW, Stützpunkte in 1-m/s-Schritten), für alle Turbinen gleich. Sie ist keine Herstellerkurve und wird in Seed-Datei und README als „generisch/simuliert" gekennzeichnet.
 
-### TelemetryData (10-Minuten-Mittelwerte)
-`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `status_flag`, **neu:** `yaw_error_deg` (Float), `sample_count` (Int). Unique (turbine_id, timestamp).
+### RawTelemetry (technische Zwischentabelle)
+Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine_id` (FK), `timestamp`, `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (`RAW_RETENTION_DAYS`, Default **14 Tage**, Cleanup-Task).
 
-> Hinweis: Die Anforderung „Yaw-Error > 8°" ist ohne Yaw-Messwert nicht umsetzbar – deshalb die neue Spalte `yaw_error_deg` (Abweichung Gondelrichtung zu Windrichtung).
+### TelemetryData (10-Minuten-Bins)
+`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable). Unique (turbine_id, timestamp).
+
+**Alle** Bins werden gespeichert, auch gefilterte (`is_valid = false`, `filter_reason` gesetzt). Es gilt: `is_valid = true` ⇔ `filter_reason IS NULL`. `deviation_pct` ist nur bei gültigen, bewertbaren Bins gesetzt (siehe §5.2).
+
+> Hinweis: Die Anforderung „Yaw-Error > 8°" ist ohne Yaw-Messwert nicht umsetzbar – deshalb die Spalte `yaw_error_deg` (Abweichung Gondelrichtung zu Windrichtung).
 
 ### UnderperformanceEvent
-`id`, `turbine_id` (FK), `start_time` (TIMESTAMPTZ), `deviation_pct` (Float), `severity` (`low` | `medium` | `high`), **neu:** `end_time` (nullable), `status` (`open` | `closed`).
-Pro Turbine höchstens **ein offenes Event**; hält die Abweichung an, wird es fortgeschrieben (Dedupe), sonst geschlossen.
+`id`, `turbine_id` (FK), `start_time`, `end_time` (nullable), `deviation_pct` (Float), `severity` (`low` | `medium` | `high`), `status` (`open` | `closed`).
+- Pro Turbine höchstens **ein offenes Event** (partieller Unique-Index); hält die Abweichung an, wird es fortgeschrieben (Dedupe), sonst geschlossen.
+- `status = open` ⇔ `end_time IS NULL`.
+- `deviation_pct` = **Maximum** des Fenster-Mittelwerts über die gesamte Laufzeit des Events. `severity` folgt diesem Maximum und steigt daher nur, sie sinkt nie.
 
 ### DiagnosticLog
-`id`, `event_id` (FK), `root_cause` (String, deutsch, z. B. „Fehlausrichtung der Gondel (Yaw-Error)"), `confidence_score` (Float 0–1), `indicator_details` (String, deutsch, **mit konkreten Messwerten und Schwellen**). Pro Event 1..n Einträge, absteigend nach Konfidenz sortiert.
+`id`, `event_id` (FK), `root_cause` (String, deutsch, z. B. „Fehlausrichtung der Gondel (Yaw-Error)"), `confidence_score` (Float 0–1), `indicator_details` (String, deutsch, **mit konkreten Messwerten und Schwellen**), `created_at`. Pro Event 1..n Einträge, absteigend nach Konfidenz sortiert. Bei jeder Neudiagnose werden die bisherigen Einträge des Events **in einer Transaktion ersetzt**.
 
 ---
 
@@ -139,11 +148,16 @@ Pro Turbine höchstens **ein offenes Event**; hält die Abweichung an, wird es f
 | `generator_temp_c` | −40 … 200 |
 | `yaw_error_deg` | −180 … 180 |
 | `status_flag` | `OPERATING`, `STOPPED`, `MAINTENANCE`, `CURTAILED`, `FAULT` |
-| `timestamp` | Pflicht, tz-aware, höchstens 5 Min in der Zukunft |
+| `timestamp` | Pflicht, tz-aware, höchstens 5 Min in der Zukunft **gegenüber der Wanduhr** |
 | `turbine_id` | muss in `Turbine` existieren, sonst ungültig |
 | alle Floats | kein `NaN`/`Inf` |
 
-**RabbitMQ:** Exchange `telemetry` → Queue `telemetry.raw` (durable) mit Dead-Letter-Exchange `telemetry.dlx` → Queue `telemetry.dlq`. Ungültige Nachrichten werden **mit Fehlergrund** (Header/Body) in die DLQ geleitet und als Error-Log protokolliert, **nicht** analysiert. Bei Erfolg ack. Nachrichten sind persistent.
+Der Validator bleibt **pure**: Die Turbinen-Registry (Existenz und `rated_power_kw` je Turbine) und die aktuelle Uhrzeit werden ihm als Kontext übergeben. Consumer und API halten die Registry in einem In-Memory-Cache mit periodischem Refresh.
+
+**RabbitMQ:** Exchange `telemetry` → Queue `telemetry.raw` (durable) mit Dead-Letter-Exchange `telemetry.dlx` → Queue `telemetry.dlq`. Nachrichten sind persistent.
+- **Ungültige Nachrichten** (inkl. nicht parsebares JSON) publiziert der Consumer selbst an `telemetry.dlx`, mit Fehlergrund im Header `x-error-reason`. Danach ack auf das Original. Zusätzlich wird ein Error-Log geschrieben, die Nachricht wird **nicht** analysiert.
+- **Erfolg:** ack.
+- **Vorübergehende Fehler** (z. B. DB nicht erreichbar): `nack(requeue=True)`, **nicht** in die DLQ.
 
 **API-Pfad:** `POST /api/v1/ingest/telemetry` nutzt denselben Validator. Gültig → in dieselbe Queue publizieren (HTTP 202). Ungültig → HTTP 422 und ebenfalls in die DLQ.
 
@@ -155,62 +169,98 @@ Pro Turbine höchstens **ein offenes Event**; hält die Abweichung an, wird es f
 
 ### 5.1 Preprocessing und Schutzfilter (läuft als Celery-Task, pure Funktionen)
 
-Celery Beat startet jede Minute `aggregate_closed_bins`: Für jede Turbine werden alle **abgeschlossenen** 10-Minuten-Bins (Wanduhr-Raster :00, :10, :20 …) aus `raw_telemetry` aggregiert.
+Celery Beat startet jede Minute `aggregate_closed_bins`: Für jede Turbine werden alle **abgeschlossenen** 10-Minuten-Bins (Raster :00, :10, :20 … auf dem Sample-Zeitstempel) aus `raw_telemetry` aggregiert.
+
+**Abschluss per Event-Time (Watermark):** Ein Bin gilt als abgeschlossen, sobald für dieselbe Turbine ein Sample mit einem Zeitstempel in einem **späteren** Bin eingetroffen ist. Die Wanduhr spielt für die Aggregation keine Rolle. Rohsamples, die nach der Aggregation ihres Bins eintreffen, werden in `raw_telemetry` gespeichert, der Bin wird aber **nicht** neu aggregiert.
 
 **Schutzfilter, pro Rohsample, vor dem Mitteln:**
-- `wind_speed_ms > cut_out_speed_ms` → Sturm-Schutzabschaltung, ausfiltern (auch bei 0 kW)
-- `wind_speed_ms < cut_in_speed_ms` → Schwachwind, ausfiltern
-- `status_flag` ∈ {`STOPPED`, `MAINTENANCE`, `CURTAILED`} → ausfiltern
+- `wind_speed_ms > cut_out_speed_ms` → Sturm-Schutzabschaltung, ausfiltern (auch bei 0 kW, unabhängig vom Status) – Grund `storm`
+- `wind_speed_ms < cut_in_speed_ms` → Schwachwind, ausfiltern – Grund `low_wind`
+- `status_flag` ∈ {`STOPPED`, `MAINTENANCE`, `CURTAILED`} → ausfiltern – Grund `status`
+- `status_flag` = `FAULT` → ausfiltern – Grund `fault` (eine gemeldete Störung ist keine unerkannte Underperformance)
 
-Ein Bin wird nur gespeichert, wenn mindestens `MIN_SAMPLES_PER_BIN_PCT` (Default 70 %) der erwarteten Samples übrig bleiben; sonst als „ungültig/gefiltert" markiert und **nicht** analysiert. Mittelwerte für alle Messgrößen, `status_flag` = häufigster Wert, `sample_count` mitspeichern. Gefilterte Bins dürfen **nie** ein Event auslösen.
+**Bin-Gültigkeit:** Erwartete Samples pro Bin = 600 s / `EXPECTED_SAMPLE_INTERVAL_S` (Default 10 s simulierte Zeit, also 60). Ein Bin ist gültig, wenn nach dem Filtern mindestens `MIN_SAMPLES_PER_BIN_PCT` (Default 70 %) der erwarteten Samples übrig bleiben. Sonst wird er mit `is_valid = false` gespeichert und **nicht** analysiert. Als `filter_reason` gilt dann der häufigste Filtergrund des Bins, bzw. `insufficient_samples`, wenn schon vor dem Filtern zu wenige Samples vorlagen. Mittelwerte für alle Messgrößen, `status_flag` = häufigster Wert, `sample_count` mitspeichern. Gefilterte Bins dürfen **nie** ein Event auslösen.
 
 ### 5.2 Power-Curve-Analyzer
 
-Pro neuem Bin: `P_soll = interpolate(PowerCurvePoint, wind_speed)`.
+Läuft per **Task-Chain** direkt nach jedem Aggregationslauf für jeden neu gespeicherten gültigen Bin.
 
-`deviation_pct = (P_soll − P_ist) / P_soll × 100`, nur berechnet wenn `P_soll ≥ MIN_EXPECTED_POWER_PCT` (Default 5 %) der Nennleistung.
+`P_soll = interpolate(PowerCurvePoint, wind_speed_ms des Bins)` (Interpolation beim **mittleren** Wind des Bins).
 
-**Glättung / Böenschutz:** gleitendes Fenster über die letzten `ANALYSIS_WINDOW_BINS` gültigen Bins (Default **2**, also ≥ 15–20 Min). Ein Event wird ausgelöst, wenn der **Fenster-Mittelwert der Abweichung > 12 %** (`DEVIATION_THRESHOLD_PCT`) liegt. Eine kurze Böe (z. B. 15 % Abweichung für < 5 Min) verschwindet im 10-Min-Mittel und im Fenster und löst **keinen** Alarm aus.
+`deviation_pct = (P_soll − P_ist) / P_soll × 100`, nur berechnet (und am Bin gespeichert), wenn `P_soll ≥ MIN_EXPECTED_POWER_PCT` (Default 5 %) der Nennleistung. Ein solcher Bin heißt **bewertbar**.
 
-**Severity:** `low` 12–20 %, `medium` 20–35 %, `high` > 35 % (konfigurierbar).
+**Glättung / Böenschutz:** gleitendes Fenster über die letzten `ANALYSIS_WINDOW_BINS` (Default **2**) **gültigen und bewertbaren** Bins. Nicht bewertbare und gefilterte Bins zählen nicht zum Fenster. Liegen zwischen zwei Fenster-Bins mehr als `ANALYSIS_MAX_GAP_BINS` (Default 3 Bins = 30 Min) Abstand, wird das Fenster zurückgesetzt. Ein Event wird ausgelöst, wenn das Fenster voll ist und der **Fenster-Mittelwert der Abweichung > 12 %** (`DEVIATION_THRESHOLD_PCT`) liegt. Eine kurze Böe (z. B. 15 % Abweichung für < 5 Min) verschwindet im 10-Min-Mittel und im Fenster und löst **keinen** Alarm aus.
 
-**Ablauf:** Event anlegen bzw. offenes Event fortschreiben → Task `diagnose_event` anstoßen. Fällt der Fenster-Mittelwert unter die Schwelle, Event schließen. Erzeugung < 1 s nach Eintreffen des Bins.
+**Severity** (konfigurierbar, Untergrenze jeweils inklusive): `low` [12, 20) % · `medium` [20, 35] % · `high` > 35 %. Maßgeblich ist das Maximum des Fenster-Mittelwerts über die Event-Laufzeit; die Severity steigt nur.
+
+**Ablauf:**
+- Kein offenes Event und Fenster-Mittel > Schwelle → Event anlegen.
+- Offenes Event → fortschreiben (`deviation_pct` = Maximum, Severity ggf. erhöhen).
+- Event angelegt oder fortgeschrieben → Task `diagnose_event` anstoßen.
+- Fenster-Mittel < `CLOSE_THRESHOLD_PCT` (Default **10 %**) → Event schließen (`end_time` = Ende des letzten Bins). Diese Hysterese zwischen 10 % und 12 % verhindert Flattern.
+- Kommen für eine Turbine mit offenem Event nur gefilterte oder nicht bewertbare Bins, bleibt das Event offen. Nach `EVENT_STALE_CLOSE_HOURS` (Default 24 h, Event-Time) ohne gültigen bewertbaren Bin wird es automatisch geschlossen.
+- Event-Erzeugung < 1 s ab „Bin gespeichert".
 
 ### 5.3 Diagnostic Engine (regelbasiert, erklärbar)
 
-Jede Regel ist eine eigene, einzeln testbare Funktion, die `(triggered, confidence, evidence)` liefert. Alle Schwellen aus der Konfiguration. Die Engine wertet über das Event-Fenster aus, nicht über einen Einzelwert. Das Diagnose-Fenster umfasst die letzten max(`ANALYSIS_WINDOW_BINS`, `DIAGNOSIS_MIN_BINS`) gültigen Bins des Events (Default 3). **Ausnahme R4:** R4 darf als einzige Regel über das Event-Fenster hinausschauen und nutzt die Historie der letzten 7 Tage.
+Jede Regel ist eine eigene, einzeln testbare Funktion, die `(triggered, confidence, evidence)` liefert. Alle Schwellen aus der Konfiguration. Regeln beeinflussen sich **nicht** gegenseitig.
+
+**Diagnose-Fenster:** die letzten max(`ANALYSIS_WINDOW_BINS`, `DIAGNOSIS_MIN_BINS`) gültigen Bins des Events (`DIAGNOSIS_MIN_BINS` Default 3). Die Engine wertet über dieses Fenster aus, nicht über einen Einzelwert. **Ausnahme R4:** R4 darf als einzige Regel über das Event-Fenster hinausschauen und nutzt die Historie der letzten 7 Tage.
+
+**Zeitpunkt:** Diagnose bei Eventstart und bei jedem neuen Bin des offenen Events. Die bisherigen `DiagnosticLog`-Einträge des Events werden in einer Transaktion ersetzt.
 
 | Regel | Auslöser (Default) | Ursache (`root_cause`) |
 |---|---|---|
-| R1 Yaw | Median(\|`yaw_error_deg`\|) > 8° **und** Streuung < 3° (systematisch, nicht zufällig) | Fehlausrichtung der Gondel (Yaw-Error) |
-| R2 Pitch | mittlerer Pitch-Winkel unterhalb Nennwind > 5° über dem Erwartungswert | Pitch-Fehlstellung |
-| R3 Temperatur | `generator_temp_c` > 95 °C bei gleichzeitigem Leistungsrückgang | Generator-Überhitzung / Leistungsreduzierung |
-| R4 Verschmutzung | moderate Abweichung (12–25 %), steigender Trend: Steigung der linearen Regression von `deviation_pct` aller gültigen Bins der letzten 7 Tage > 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`), Yaw/Pitch/Temperatur unauffällig. Bei weniger als 7 Tagen Historie „nicht bewertbar“ | Verschmutzung / Rotorblatt-Ineffizienz |
-| Fallback | keine Regel greift | Unklare Ursache – manuelle Prüfung empfohlen (Konfidenz niedrig) |
+| R1 Yaw | Median(\|`yaw_error_deg`\|) > 8° (`DIAG_YAW_MEDIAN_DEG`) **und** Streuung < 3° (`DIAG_YAW_MAX_STD_DEG`). Streuung = Standardabweichung der Bin-Mittelwerte von `yaw_error_deg`. Erst ab 3 Bins im Diagnose-Fenster bewertbar | Fehlausrichtung der Gondel (Yaw-Error) |
+| R2 Pitch | mittlerer Pitch-Winkel der Bins unterhalb Nennwind > Erwartungswert + Toleranz. Erwartungswert `EXPECTED_PITCH_BELOW_RATED_DEG` = 0°, Toleranz `DIAG_PITCH_TOLERANCE_DEG` = 5° | Pitch-Fehlstellung |
+| R3 Temperatur | Mittelwert von `generator_temp_c` im Diagnose-Fenster > 95 °C (`DIAG_GEN_TEMP_MAX_C`). „Leistungsrückgang" ist durch das bestehende Event gegeben, es gibt keine eigene Schwelle | Generator-Überhitzung / Leistungsreduzierung |
+| R4 Verschmutzung | moderate Abweichung (12–25 %, `DIAG_SOILING_MIN_PCT`/`DIAG_SOILING_MAX_PCT`), steigender Trend: Steigung der linearen Regression von `deviation_pct` aller gültigen Bins der letzten 7 Tage > 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`), R1–R3 lösen nicht aus (Yaw/Pitch/Temperatur unauffällig). Bei weniger als 7 Tagen Historie „nicht bewertbar" | Verschmutzung / Rotorblatt-Ineffizienz |
+| Fallback | keine Regel greift | Unklare Ursache – manuelle Prüfung empfohlen (Konfidenz fest **0,2**, `DIAG_FALLBACK_CONFIDENCE`) |
 
-**Konfidenz:** nachvollziehbar und im Code dokumentiert (z. B. abhängig davon, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen). Kein Zufall, kein Modell.
+**Konfidenz:** nachvollziehbar und im Code dokumentiert. Sie hängt davon ab, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, und wird auf [0, 1] begrenzt. Kein Zufall, kein Modell.
 
 **`indicator_details`:** vollständige deutsche Sätze mit echten Zahlen, z. B.
-„Mittlerer Yaw-Fehler 11,2° (Schwelle 8°) über 3 Messintervalle, Streuung 1,4°. Ist-Leistung im Mittel 17 % unter Soll-Kennlinie."
+„Mittlerer Yaw-Fehler 21,3° (Schwelle 8°) über 3 Messintervalle, Streuung 1,4°. Ist-Leistung im Mittel 17 % unter Soll-Kennlinie."
 Mehrere zutreffende Regeln → mehrere `DiagnosticLog`-Einträge.
 
 ---
 
 ## 6. Backend-API (lesend, unter `/api/v1`)
 
-`GET /health` · `GET /turbines` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe, DLQ-Anzahl, letzter Bin je Turbine) · `POST /ingest/telemetry`.
-OpenAPI-Doku unter `/api/docs`.
+`GET /health` · `GET /turbines` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins und `filter_reason`) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe und DLQ-Anzahl über die RabbitMQ-Management-API, letzter Bin und letzter Datenempfang je Turbine) · `POST /ingest/telemetry`.
+
+Das Backend serviert selbst unter `/api/v1/...`; Nginx reicht `/api/` unverändert durch. Docker-Healthcheck auf `/api/v1/health`. OpenAPI-Doku unter `/api/docs`.
 
 ---
 
 ## 7. Simulator
 
-Konfigurierbar per `.env`, **deterministisch** per Seed (reproduzierbar für Demo und Tests):
+Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzierbar für Demo und Tests). Der Simulator kennt die festen Turbinen-UUIDs aus dem Seed.
 
-- `SIM_TURBINE_COUNT` (Default 3), `SIM_SAMPLE_INTERVAL_S`, **`SIM_TIME_FACTOR`** (Zeitraffer, z. B. 60 → 1 s Realzeit = 1 Min simulierte Zeit, damit ein 10-Min-Bin in ~10 s entsteht und die Demo in wenigen Minuten Ergebnisse zeigt)
-- Windmodell (korreliert, mit Tagesgang), Leistung = Soll-Kennlinie + Rauschen
-- **Szenarien je Turbine:** T1 gesund · T2 systematischer Yaw-Error ~12° ab Zeitpunkt X · T3 schleichende Verschmutzung (Leistung sinkt über Tage um ~15 %)
-- **Ereignisse:** Sturmphase (> 25 m/s mit 0 kW) → darf **keinen** Alarm auslösen; kurze Böen-Einbrüche → dürfen **keinen** Alarm auslösen
+**Zeitmodell:**
+- Beim Start erzeugt er einen **historischen Backfill** über `SIM_BACKFILL_DAYS` (Default **8 Tage**) bis „jetzt". Die Daten laufen schnell als Batch über denselben Pfad (RabbitMQ, gleicher Validator).
+- `SIM_TIME_FACTOR` (Zeitraffer) gilt **nur für den Backfill**. Danach läuft der Simulator in **Echtzeit** weiter.
+- `SIM_SAMPLE_INTERVAL_S` = 10 s (simulierte Zeit).
+- „Tag n" bezeichnet den n-ten 24-h-Abschnitt ab Backfill-Start (Tag 1 = erste 24 h).
+
+**Physik:**
+- Windmodell korreliert, mit Tagesgang. Leistung = Soll-Kennlinie + Rauschen.
+- Yaw-Verlust nach dem physikalischen **cos³-Modell**: P = P_soll · cos³(yaw_error). Das ist eine dokumentierte Demo-Annahme.
+- **Sturm-Hysterese:** Ab Wind > 25 m/s Status `STOPPED` und 0 kW. Wiederanlauf erst, wenn der Wind unter `SIM_RESTART_WIND_MS` (Default 20 m/s) fällt; bis dahin bleibt der Status `STOPPED` mit 0 kW.
+
+**Szenarien je Turbine** (`SIM_TURBINE_COUNT`, Default **4**):
+
+| Turbine | Szenario |
+|---|---|
+| T1 | gesund |
+| T2 | systematischer Yaw-Error **20°** ab Tag 6 (cos³(20°) ≈ 0,83 → ~17 % Verlust, Severity `low`) |
+| T3 | schleichende Verschmutzung: Leistung sinkt linear über die 8 Backfill-Tage bis ~15 % |
+| T4 | Pitch-Fehlstellung (Pitch ~8°, Leistung entsprechend reduziert) |
+| T5+ | gesund |
+
+**Ereignisse (alle Parameter per `.env`):**
+- Sturmphase an Tag 5, Dauer 3 h (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
+- Böen: 3-Minuten-Leistungseinbrüche um 30 %, mehrmals täglich → dürfen **keinen** Alarm auslösen
 - `SIM_MALFORMED_RATE` (Default 2 %): fehlerhafte Nachrichten (negativer Wind, fehlender Timestamp, unbekannte Turbine) → landen in der DLQ
 
 ---
@@ -219,8 +269,12 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (reproduzierbar für Dem
 
 Greift **nur über die Backend-API** zu, nicht direkt auf die Datenbank. Automatische Aktualisierung. Seiten:
 
-1. **Übersicht:** Turbinenkarten mit Ampelstatus, aktuelle Abweichung, offene Events
-2. **Power Curve:** Ist-Punkte vs. Soll-Kennlinie mit ±12-%-Band; gefilterte Phasen (Sturm/Schwachwind) sichtbar anders dargestellt
+1. **Übersicht:** Turbinenkarten mit Ampelstatus, aktuelle Abweichung, offene Events. Ampel:
+   - grün = kein offenes Event
+   - gelb = offenes Event `low`
+   - rot = offenes Event `medium` oder `high`
+   - grau = seit 30 Min (`DASHBOARD_STALE_MIN`) keine Daten
+2. **Power Curve:** Ist-Punkte vs. Soll-Kennlinie mit ±12-%-Band; gefilterte Phasen (Sturm/Schwachwind/Status/Störung) sichtbar anders dargestellt
 3. **Events & Diagnose:** Event-Liste, Detailansicht mit Ursache, Konfidenz und den Indikatoren im Klartext
 4. **Pipeline-Status:** Queue-Tiefe, DLQ-Anzahl, letzter Datenempfang
 
@@ -228,7 +282,7 @@ Greift **nur über die Backend-API** zu, nicht direkt auf die Datenbank. Automat
 
 ## 9. Konfiguration
 
-Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB- und Broker-Zugang, Queue-Namen, alle Schwellwerte aus Abschnitt 5, Simulator-Parameter, Log-Level, Aufbewahrungsdauer.
+Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB- und Broker-Zugang, Queue-Namen, alle Schwellwerte aus Abschnitt 5, Simulator-Parameter inkl. Szenarien und Ereignissen aus Abschnitt 7, Log-Level, Aufbewahrungsdauer. Variablen werden in `.env.example` ergänzt, sobald der Code sie nutzt.
 
 ---
 
@@ -237,11 +291,17 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 **pytest, Domänenlogik ohne Datenbank:**
 
 - **Validierung:** gültig · `wind_speed_ms < 0` · fehlender `timestamp` · naive Zeitzone · unbekannter `status_flag` · `NaN` · unbekannte Turbine · < 200 ms
-- **Preprocessing:** 0 kW bei Wind > 25 m/s wird gefiltert · Schwachwind gefiltert · korrekte 10-Min-Mittelwerte · zu wenige Samples → Bin ungültig
-- **Power-Curve-Analyzer:** Interpolation korrekt · oberhalb Nennwind konstant · 11 % → kein Event · 13 % im Fenster → Event · 15 % nur < 5 Min (Böe) → **kein** Event · Severity-Grenzen · gefilterter Bin löst nie aus
-- **Diagnose:** Yaw 9° systematisch → Ursache „Fehlausrichtung der Gondel" mit Indikatortext · Yaw 7° → keine R1 · hohe Streuung → keine R1 · Fallback-Fall
+- **Preprocessing:** 0 kW bei Wind > 25 m/s wird gefiltert · Schwachwind gefiltert · `FAULT` gefiltert · korrekte 10-Min-Mittelwerte · zu wenige Samples → Bin ungültig mit `filter_reason` · Watermark: Bin erst nach Sample im Folge-Bin abgeschlossen
+- **Power-Curve-Analyzer:** Interpolation korrekt · oberhalb Nennwind konstant · 11 % → kein Event · 13 % im Fenster → Event · 15 % nur < 5 Min (Böe) → **kein** Event · Severity-Grenzen (inkl. 20 % → medium) · gefilterter Bin löst nie aus · Schließen unter 10 % · Fenster-Reset bei Lücke > 3 Bins
+- **Diagnose:** Yaw 9° systematisch → Ursache „Fehlausrichtung der Gondel" mit Indikatortext · Yaw 7° → keine R1 · hohe Streuung → keine R1 · < 3 Bins → R1 nicht bewertbar · R4 mit < 7 Tagen → nicht bewertbar · Fallback-Fall
 
-**Integration:** `scripts/smoke_test.sh` startet den Stack, wartet auf Healthchecks, prüft per API, dass (a) Telemetrie ankommt, (b) die DLQ gefüllt wird, (c) für T2 ein Yaw-Event mit Diagnose entsteht, (d) der Sturm **kein** Event erzeugt.
+**Integration (gegen Postgres):** Migration auf `head` und zurück, DB-Constraints (Unique, Foreign Keys, Checks, ein offenes Event pro Turbine), Seed idempotent.
+
+**Smoke-Test:** `scripts/smoke_test.sh` startet den Stack, wartet auf Healthchecks und prüft per API:
+- (a) Telemetrie kommt an
+- (b) die DLQ wird gefüllt
+- (c) für T2 entsteht ein Yaw-Event mit Diagnose
+- (d) der Sturm erzeugt **kein** Event
 
 **Qualität:** `ruff` und `mypy` ohne Fehler; Coverage ≥ 80 % für `preprocessing`, `analysis`, `diagnostics`, `schemas`; GitHub-Actions-Workflow für Lint + Tests.
 
@@ -251,7 +311,11 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 
 - `cp .env.example .env && docker compose up --build` startet alles fehlerfrei, alle Healthchecks grün
 - Dashboard unter `http://localhost:8080` erreichbar, RabbitMQ-UI unter 15672
-- Nach ≤ 5 Minuten Demo-Laufzeit (mit `SIM_TIME_FACTOR`) sichtbar: Yaw-Event für T2 mit erklärender Diagnose, Verschmutzungs-Verdacht für T3, **kein** Alarm für T1 und für Sturm/Böen
+- Nach ≤ 5 Minuten Demo-Laufzeit (inklusive Backfill) sichtbar:
+  - Yaw-Event für T2 mit erklärender Diagnose
+  - Verschmutzungs-Verdacht für T3
+  - Pitch-Diagnose für T4
+  - **kein** Alarm für T1 und für Sturm/Böen
 - Fehlerhafte Nachrichten erscheinen in der DLQ und im Pipeline-Status
 - `pytest`, `ruff`, `mypy` laufen grün
 - README (deutsch): Start, Architekturüberblick, Konfiguration, Tests, Troubleshooting
@@ -263,11 +327,11 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | # | Inhalt | Prüfung |
 |---|---|---|
 | M0 | Repo-Gerüst, `docker-compose` mit Postgres + RabbitMQ + Healthchecks, `.env.example`, CI-Skelett | `docker compose up` grün |
-| M1 | Datenmodell, Alembic-Migration, Seed (Turbinen, Kennlinie) | Migration läuft, Seed vorhanden |
+| M1 | Datenmodell, Alembic-Migration, Seed (4 Turbinen, Kennlinie), `migrate`-Service | Migration läuft, Seed vorhanden, zweiter Lauf ändert nichts, Constraint-Tests grün |
 | M2 | Pydantic-Validierung + Tests (TDD) | Tests grün |
-| M3 | Ingestion: Publisher, Consumer, DLQ, `POST /ingest`, Simulator (Basis) | Nachrichten in `raw_telemetry`, Fehler in DLQ |
+| M3 | Ingestion: Publisher, Consumer, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | Nachrichten in `raw_telemetry`, Fehler in DLQ |
 | M4 | Preprocessing/Schutzfilter + Celery Beat/Worker + Tests | Bins in `telemetry_data`, Sturm gefiltert |
 | M5 | Power-Curve-Analyzer + Events + Tests | Böe: kein Event, Defekt: Event |
-| M6 | Diagnostic Engine + Tests, Simulator-Szenarien vollständig | Yaw-Event mit Indikatortext |
+| M6 | Diagnostic Engine + Tests, Simulator-Szenarien vollständig (T4 zuletzt) | Yaw-Event mit Indikatortext |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | Alle Dashboard-Seiten funktionieren |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |

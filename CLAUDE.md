@@ -1,7 +1,8 @@
 # CLAUDE.md – WindMon
 
 Explainable underperformance monitoring for wind turbines (MVP, simulated SCADA data).
-Full spec: `SPEC.md`. **Decisions in `PROGRESS.md` override the spec** where they differ.
+Full spec: `SPEC.md` – the **single source of truth** (all planning decisions are merged in).
+`PROGRESS.md` tracks status and the decision log; new domain decisions go into `SPEC.md` first.
 
 ## Working rules
 - Milestones M0–M8 (SPEC §12) one at a time. After each: `scripts/check.sh`, `docker compose up --build`, commit, update `PROGRESS.md`.

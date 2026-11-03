@@ -32,6 +32,8 @@
 
 ## Entscheidungen
 
+> Alle Entscheidungen unten sind in `SPEC.md` eingearbeitet (Commit „docs: merge planning decisions into SPEC.md“). Die Spec ist die einzige verbindliche Quelle; dieser Abschnitt ist das Protokoll.
+
 ### Allgemein / Infrastruktur
 - Plan inklusive Zusatz-Service `migrate` (One-Shot: Alembic plus Seed) und Backend-Build-Context = Repo-Root freigegeben.
 - Projektordner: `C:\Users\derba\Desktop\windmon`. Dort lag die Spec, und die Session wurde dorthin verschoben. In der Freigabe war `C:\Users\derba\code\windmon` genannt; dieser Ordner existiert nicht.
