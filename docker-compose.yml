@@ -1,6 +1,6 @@
 name: windmon
 
-# Still to come: worker, beat (M4), dashboard, gateway (M7).
+# Still to come: dashboard, gateway (M7).
 
 x-backend-build: &backend-build
   context: .
@@ -53,6 +53,48 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    image: windmon-backend
+    env_file: .env
+    command:
+      - sh
+      - -c
+      - >-
+        exec celery -A app.tasks.celery_app worker
+        -Q windmon.aggregation,windmon.analysis,windmon.maintenance
+        --concurrency "$${CELERY_WORKER_CONCURRENCY:-2}" --loglevel "$${LOG_LEVEL:-INFO}"
+    restart: unless-stopped
+    depends_on: *after-migrate
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.tasks.celery_app inspect ping -d celery@$$HOSTNAME --timeout 5"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+  # Exactly ONE beat instance: never scale this service (duplicate schedules).
+  beat:
+    image: windmon-backend
+    env_file: .env
+    command:
+      - sh
+      - -c
+      - >-
+        exec celery -A app.tasks.celery_app beat
+        --scheduler app.tasks.beat:HeartbeatScheduler
+        --schedule /tmp/celerybeat-schedule --loglevel "$${LOG_LEVEL:-INFO}"
+    restart: unless-stopped
+    depends_on:
+      <<: *after-migrate
+      worker:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.core.heartbeat"]
       interval: 10s
       timeout: 5s
       retries: 3

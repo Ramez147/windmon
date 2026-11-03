@@ -8,7 +8,7 @@
 | M1 | Datenmodell, Alembic, Seed, `migrate`-Service | ✅ erledigt |
 | M2 | Pydantic-Validierung (TDD) | ✅ erledigt |
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | ✅ erledigt |
-| M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | offen |
+| M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | ✅ erledigt |
 | M5 | Power-Curve-Analyzer, Events | offen |
 | M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | offen |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | offen |
@@ -89,8 +89,45 @@
   - Unit-Tests: Batch-Klassifizierung sowie ack/nack/Backoff/DLQ-Verhalten mit Fakes.
 - CI: RabbitMQ-Service-Container für das Backend, eigener Simulator-Job.
 
+### M4 – erledigt
+- **Pure Logik** (test-first, 100 % Coverage):
+  - `app/preprocessing/filters.py`: `filter_reason()` mit Priorität storm > low_wind > fault > status; Windfilter unabhängig vom Status.
+  - `app/preprocessing/aggregation.py`: `bin_start`, `group_by_bin`, `aggregate_bin` und `pending_range` (Event-Time-Watermark mit Gnadenfrist und Batch-Limit).
+- **DB-Adapter:**
+  - `app/repositories/telemetry.py`.
+  - `app/tasks/aggregation.py`: ein Lauf pro Turbine in einer eigenen Transaktion, nicht überlappend per `pg_try_advisory_lock`. Das liegt bewusst in `tasks/`, damit `preprocessing/` rein bleibt.
+- **Celery** (`app/tasks/celery_app.py`, `tasks.py`, `beat.py`):
+  - Exchange `windmon.tasks` mit den Queues `windmon.aggregation`, `windmon.analysis` und `windmon.maintenance`, getrennt von den Telemetrie-Queues.
+  - Kein Result-Backend; `task_acks_late`, `task_reject_on_worker_lost`, Prefetch 1.
+  - Beat-Trigger verfallen nach 60 s und stauen sich bei ausgefallenem Worker nicht auf.
+  - Beat nutzt einen `HeartbeatScheduler` (Datei-Heartbeat für den Healthcheck); der Worker-Healthcheck läuft über `celery inspect ping`. Genau eine Beat-Instanz (Kommentar in Compose).
+  - Cleanup täglich um 03:00 UTC (`RAW_RETENTION_DAYS=14`).
+- **Nachzügler (C2):** Die Ingestion zählt pro Batch, wie viele neu eingefügte Samples in einem schon aggregierten Bin liegen (`date_bin`-Join), und loggt eine Warnung mit Gesamtzähler.
+- **Prüfung 1 und 2:**
+  - `scripts/check.sh` grün: Backend 194 Tests, Simulator 21 Tests.
+  - Unit-Tests: alle Fälle aus §10 plus exakt 70 % (42/60) gültig, 41/60 ungültig, leerer Bin, gemischte Gründe und Gleichstand, zu dünn vor dem Filtern, Rastergrenzen :00/:10/:20 inklusive 12:09:59.999999.
+  - Integrationstests: Sturm-Bin (27 m/s, 0 kW) wird `is_valid=false`/`storm`, ein zweiter Lauf schreibt 0. Dazu Gnadenfrist, Batches mit „more pending“, Advisory-Lock blockiert parallele Läufe, Nachzügler wird gezählt und nicht neu aggregiert, Retention.
+- **Prüfung 3** (Stack, frisches Volume, 8 Tage):
+  - je Turbine **1.153 Bins**, lückenlos im 10-Min-Raster, 0 Duplikate
+  - `sample_count` gültiger Bins im Mittel 59,7
+  - **Anteil gültiger Bins: 89,0 %**; Rest `low_wind` 10,9 % und `insufficient_samples` 0,1 % (nur der jeweils erste Bin, weil der Backfill mitten im Bin startet)
+  - `telemetry_data` füllt sich parallel zum Ingest, in Stufen im Beat-Takt (60 s). 0 Nachzügler.
+- **Prüfung 4, Kill-Test:**
+  - Worker 1: SIGKILL mitten im Backfill, Neustart nach 2 min. Dabei wurde die Selbst-Neuanstoßung ausgelöst („1.330 Bins, re-triggering“).
+  - Worker 2: SIGKILL direkt nach den Batches von T1–T3, während T4 noch lief.
+  - Ergebnis: je Turbine 1.152 Bins, lückenlos, 0 Duplikate.
+- **Prüfung 5, Laufzeit:** **489 s (8:09 min)** vom `docker compose up` (Images vorgebaut) bis alle Bins aggregiert sind:
+  - bis zum Simulator-Start: ~220 s (Containerstart und Healthcheck-Ketten unter Docker Desktop)
+  - Ingest: ~265 s
+  - Rest: Warten auf den nächsten Beat
+  - Damit ist **§11 (≤ 5 Min) aktuell nicht erfüllt.** Hebel siehe unten, umgesetzt ist noch nichts (Absprache).
+
 ## Offen / später zu klären
-- **Laufzeit-Budget (§11, ≤ 5 Min):** Ingestion allein braucht ~3:30 min für 8 Tage. M4 (Aggregation) kommt hinzu. Falls es knapp wird: mehrere Consumer-Instanzen, größere Batches oder eine Pipeline, die klassifiziert, während der vorige Batch eingefügt wird.
+- **Laufzeit-Budget (§11, ≤ 5 Min), Hebel ohne Umsetzung (Rücksprache):**
+  1. *Startkette (~220 s):* Healthchecks mit `start_interval` (z. B. 1–2 s) und kürzeren Intervallen. Der Simulator könnte schon starten, sobald `ingestion` gestartet ist (`mandatory`-Publish schützt vor Verlust, sobald die Topologie deklariert ist). Größter Einzelhebel.
+  2. *Ingest-Durchsatz (~1.050 Nachrichten/s; in M3 ohne Worker ~1.300):* zweite Ingestion-Instanz (`scale: 2`, Inserts sind idempotent), Pipeline (klassifizieren, während der vorige Batch eingefügt wird), größere Batches.
+  3. *Aggregations-Takt:* `AGGREGATION_INTERVAL_S` z. B. auf 10 s (Leerläufe kosten wenige ms) oder eine Aggregation, die der Consumer anstößt, sobald die Watermark eine Bin-Grenze überschreitet. Spart bis zu 60 s am Ende.
+  4. *Backfill-Start auf das Bin-Raster legen (Simulator):* vermeidet den unvollständigen ersten Bin.
 - **Neustart des Simulators** wiederholt den Backfill ab `now − 8 Tage`. Bereits vorhandene Zeitstempel werden per `ON CONFLICT` ignoriert; der Werteverlauf ist aber an den neuen Startpunkt gebunden.
 - `SIM_TURBINE_COUNT > 4` bricht derzeit mit Fehler ab, weil nur T1–T4 geseedet sind. Gesunde Turbinen T5+ (SPEC §7) brauchen Seed-Einträge (M6).
 - **Simulator-Physik (Demo-Annahmen, bitte prüfen):** Windmittel 8 m/s, Streuung 2,5 m/s, Korrelationszeit 2 h, Tagesgang ±1,5 m/s mit Maximum 14 Uhr UTC, Abweichung je Turbine 0,5 m/s, Leistungsrauschen 2 %, Pitch oberhalb Nennwind 2°/(m/s), Yaw-Rauschen 2°, Generatortemperatur 35 °C + 30 °C × Auslastung.
@@ -149,6 +186,13 @@
 - **B11:** R3 nutzt den Temperatur-Mittelwert im Diagnose-Fenster. „Leistungsrückgang“ heißt: Das Event existiert, es gibt keine eigene Schwelle.
 - **B12:** R4-Trend = lineare Regression der `deviation_pct` gültiger Bins über 7 Tage, Schwelle 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`). R4 darf als einzige Regel über das Event-Fenster hinausschauen. SPEC §5.3 ist entsprechend angepasst.
 - **B13:** Die Konfidenz-Formel richtet sich danach, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, begrenzt auf [0, 1]; dokumentiert im Code. Fallback = 0,2. Regeln beeinflussen sich nicht gegenseitig.
+
+### M4-Entscheidungen (in SPEC §5.1 eingearbeitet)
+- Filterpriorität bei mehreren Gründen: storm > low_wind > fault > status; dieselbe Reihenfolge löst Gleichstand beim häufigsten Grund eines Bins auf.
+- Ungültige Bins: Mittelwerte, `status_flag` und `sample_count` über **alle** Rohsamples des Bins; gültige Bins über die nicht gefilterten. Ein Bin ohne jedes Rohsample erzeugt keine Zeile.
+- Watermark-Gnadenfrist `AGGREGATION_GRACE_S=30`; Batch-Limit 500 Bins je Turbine und Lauf.
+- Variablenname `RAW_RETENTION_DAYS` (wie SPEC §3) statt `RETENTION_DAYS`.
+- **Analyse seriell pro Turbine (Vorbereitung M5):** eigene Queue `windmon.analysis`. `analyze_turbine(turbine_id)` wird als *Catch-up* gebaut: Es verarbeitet alle noch nicht analysierten Bins der Turbine in Event-Time-Reihenfolge. Dadurch ist die Reihenfolge der Task-Aufrufe egal, und doppelte Aufrufe sind harmlos. Den gegenseitigen Ausschluss pro Turbine sichert ein Postgres-Advisory-Lock pro Turbine (`pg_advisory_xact_lock`, blockierend) in M5. Alternativ kann M5 einen eigenen Worker mit `--concurrency 1` nur für `windmon.analysis` nutzen; die Queue-Trennung lässt beides offen. Für den Catch-up braucht M5 eine Markierung „analysiert“ pro Bin, z. B. eine Spalte `analyzed_at`.
 
 ### M3-Entscheidungen
 - `SIM_TIME_FACTOR` = Tempolimit nur für den Backfill in simulierten Sekunden pro Echtzeit-Sekunde; **Default 0 = so schnell wie möglich**. Eine Drosselung ist dank Publisher Confirms und persistenter Queue nicht nötig.

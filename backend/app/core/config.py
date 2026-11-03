@@ -55,6 +55,19 @@ class Settings(BaseSettings):
     heartbeat_file: Path = Path("/tmp/windmon-heartbeat")
     heartbeat_max_age_s: float = 30.0
 
+    # Preprocessing (SPEC §5.1)
+    bin_size_s: int = 600
+    expected_sample_interval_s: float = 10.0
+    min_samples_per_bin_pct: float = 70.0
+    aggregation_grace_s: float = 30.0
+    aggregation_interval_s: float = 60.0
+    aggregation_max_bins_per_run: int = 500
+    raw_retention_days: float = 14.0
+    cleanup_hour_utc: int = 3
+
+    # Celery
+    celery_worker_concurrency: int = 2
+
     # Plausibility bounds for incoming telemetry, inclusive (SPEC §4)
     validation_wind_speed_min_ms: float = 0.0
     validation_wind_speed_max_ms: float = 60.0

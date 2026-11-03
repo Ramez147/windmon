@@ -31,6 +31,7 @@ from app.ingestion.batch import ClassifiedBatch, classify_batch
 from app.ingestion.registry import TurbineRegistry
 from app.ingestion.topology import declare_topology
 from app.repositories.raw_telemetry import insert_raw_telemetry
+from app.repositories.telemetry import count_samples_in_aggregated_bins
 from app.repositories.turbines import load_turbine_infos
 from app.schemas.telemetry import ValidationLimits
 
@@ -193,9 +194,23 @@ async def run(settings: Settings) -> None:
         with engine.connect() as connection:
             return load_turbine_infos(connection)
 
+    late_total = 0
+
     def insert_rows(rows: Sequence[dict[str, Any]]) -> int:
+        nonlocal late_total
         with engine.begin() as connection:
-            return insert_raw_telemetry(connection, rows)
+            ids = insert_raw_telemetry(connection, rows)
+            # Stored, but their bin is already aggregated and is not redone (C2)
+            late = count_samples_in_aggregated_bins(connection, ids, settings.bin_size_s)
+        if late:
+            late_total += late
+            logger.warning(
+                "%d late samples for already aggregated bins (stored, not re-aggregated); "
+                "total late=%d",
+                late,
+                late_total,
+            )
+        return len(ids)
 
     registry = TurbineRegistry(load_turbines, ValidationLimits.from_settings(settings))
     await asyncio.to_thread(registry.refresh)

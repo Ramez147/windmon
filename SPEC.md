@@ -171,7 +171,9 @@ Der Validator bleibt **pure**: Die Turbinen-Registry (Existenz und `rated_power_
 
 Celery Beat startet jede Minute `aggregate_closed_bins`: Für jede Turbine werden alle **abgeschlossenen** 10-Minuten-Bins (Raster :00, :10, :20 … auf dem Sample-Zeitstempel) aus `raw_telemetry` aggregiert.
 
-**Abschluss per Event-Time (Watermark):** Ein Bin gilt als abgeschlossen, sobald für dieselbe Turbine ein Sample mit einem Zeitstempel in einem **späteren** Bin eingetroffen ist. Die Wanduhr spielt für die Aggregation keine Rolle. Rohsamples, die nach der Aggregation ihres Bins eintreffen, werden in `raw_telemetry` gespeichert, der Bin wird aber **nicht** neu aggregiert.
+**Abschluss per Event-Time (Watermark):** Ein Bin gilt als abgeschlossen, sobald der späteste Zeitstempel derselben Turbine in `raw_telemetry` mindestens Bin-Ende + `AGGREGATION_GRACE_S` (Default 30 s) erreicht. Die Wanduhr spielt für die Aggregation keine Rolle. Rohsamples, die nach der Aggregation ihres Bins eintreffen (Nachzügler), werden in `raw_telemetry` gespeichert, der Bin wird aber **nicht** neu aggregiert; die Ingestion protokolliert sie mit Zähler.
+
+**Ausführung:** `aggregate_closed_bins` überlappt nie (Postgres-Advisory-Lock), ist idempotent (`ON CONFLICT DO NOTHING`) und arbeitet in Batches von höchstens `AGGREGATION_MAX_BINS_PER_RUN` Bins je Turbine. Bleiben danach abgeschlossene Bins offen, stößt sich der Task sofort selbst neu an. Für jede Turbine mit neuen Bins folgt `analyze_turbine` auf einer eigenen Celery-Queue.
 
 **Schutzfilter, pro Rohsample, vor dem Mitteln:**
 - `wind_speed_ms > cut_out_speed_ms` → Sturm-Schutzabschaltung, ausfiltern (auch bei 0 kW, unabhängig vom Status) – Grund `storm`
@@ -179,7 +181,16 @@ Celery Beat startet jede Minute `aggregate_closed_bins`: Für jede Turbine werde
 - `status_flag` ∈ {`STOPPED`, `MAINTENANCE`, `CURTAILED`} → ausfiltern – Grund `status`
 - `status_flag` = `FAULT` → ausfiltern – Grund `fault` (eine gemeldete Störung ist keine unerkannte Underperformance)
 
-**Bin-Gültigkeit:** Erwartete Samples pro Bin = 600 s / `EXPECTED_SAMPLE_INTERVAL_S` (Default 10 s simulierte Zeit, also 60). Ein Bin ist gültig, wenn nach dem Filtern mindestens `MIN_SAMPLES_PER_BIN_PCT` (Default 70 %) der erwarteten Samples übrig bleiben. Sonst wird er mit `is_valid = false` gespeichert und **nicht** analysiert. Als `filter_reason` gilt dann der häufigste Filtergrund des Bins, bzw. `insufficient_samples`, wenn schon vor dem Filtern zu wenige Samples vorlagen. Mittelwerte für alle Messgrößen, `status_flag` = häufigster Wert, `sample_count` mitspeichern. Gefilterte Bins dürfen **nie** ein Event auslösen.
+Treffen mehrere Gründe auf ein Sample zu, gilt die Reihenfolge `storm` > `low_wind` > `fault` > `status`. Die Windfilter greifen also unabhängig vom `status_flag`.
+
+**Bin-Gültigkeit:** Erwartete Samples pro Bin = 600 s / `EXPECTED_SAMPLE_INTERVAL_S` (Default 10 s simulierte Zeit, also 60). Ein Bin ist gültig, wenn nach dem Filtern mindestens `MIN_SAMPLES_PER_BIN_PCT` (Default 70 %, also ≥ 42 von 60) der erwarteten Samples übrig bleiben. Sonst wird er mit `is_valid = false` gespeichert und **nicht** analysiert.
+- `filter_reason` eines ungültigen Bins: der häufigste Filtergrund. Gleichstand wird über die Reihenfolge oben aufgelöst. Lagen schon vor dem Filtern zu wenige Samples vor, gilt `insufficient_samples`.
+- Mittelwerte und `sample_count`: bei gültigen Bins über die nicht gefilterten Samples, bei ungültigen über alle Rohsamples des Bins, damit gefilterte Phasen darstellbar bleiben.
+- `status_flag` = häufigster Wert, über dieselbe Sample-Menge.
+- Ein Bin ganz ohne Rohsamples erzeugt keine Zeile.
+- `deviation_pct` bleibt bis zur Analyse (§5.2) NULL.
+
+Gefilterte Bins dürfen **nie** ein Event auslösen.
 
 ### 5.2 Power-Curve-Analyzer
 

@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Sequence
 from typing import Any
 
@@ -15,8 +16,8 @@ _INSERT = (
 )
 
 
-def insert_raw_telemetry(connection: Connection, rows: Sequence[dict[str, Any]]) -> int:
-    """Batch insert, idempotent on (turbine_id, timestamp); returns rows inserted."""
+def insert_raw_telemetry(connection: Connection, rows: Sequence[dict[str, Any]]) -> list[uuid.UUID]:
+    """Batch insert, idempotent on (turbine_id, timestamp); returns ids of inserted rows."""
     if not rows:
-        return 0
-    return len(connection.execute(_INSERT, list(rows)).all())
+        return []
+    return list(connection.execute(_INSERT, list(rows)).scalars())
