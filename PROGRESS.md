@@ -10,7 +10,7 @@
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | ✅ erledigt |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | ✅ erledigt |
 | M5 | Power-Curve-Analyzer, Events | ✅ erledigt |
-| M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | ✅ erledigt (T3-Flattern: Option offen, Entscheidung Nutzer) |
+| M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | ✅ erledigt; M6b: Böen 15 %, Laufzeit gemessen; T3-Flattern: Zusammenführungsregel vorgeschlagen, Entscheidung Nutzer |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | offen |
 | M8 | Smoke-Test, README, CI, Aufräumen | offen |
 
@@ -245,6 +245,27 @@
 
 - **Ursache:** T3 wandert mit ~1,9 %/Tag durch die Schwelle und endet nur 3 Prozentpunkte darüber. Windabhängige Verzerrung und Rauschen schieben das Fenster-Mittel immer wieder unter jede Schließschwelle. Das ist ein Problem des Lebenszyklus, kein Parameterproblem.
 - **Vorschlag (nicht umgesetzt, neue Regel → Entscheidung Nutzer):** `EVENT_MERGE_GAP_HOURS=24`. Öffnet innerhalb von 24 h Event-Time nach dem Schließen ein neues Event derselben Turbine, wird stattdessen das vorige Event wieder geöffnet und fortgeschrieben. Kleinste wirksame Änderung: betrifft nur das Schließen/Wiederöffnen, nicht Erkennung oder Schwellen; 24 h passt zu `EVENT_STALE_CLOSE_HOURS`.
+
+### M6b Thema 2 – Laufzeit (gemessen, kein Code-Fix nötig)
+- **Docker-VM:** 4 CPUs, 3,8 GB RAM (Docker Desktop, WSL2).
+- **Messlauf „vorher“** (frisches Volume, vorhandene Images, Böen 30 %), Zeiten ab Simulator-Start:
+  - Ingest-Ende, Aggregations-Ende und Analyse-Ende jeweils **299 s (4:59 min)**. Aggregation und Analyse halten mit dem Ingest Schritt.
+  - Simulator lief 191 s nach `up`; Backfill-Publish 195,9 s.
+- **Hypothese „Diagnose ist der Engpass“ widerlegt:** `diagnose_event` 31 Aufrufe, zusammen 1,0 s (max. 0,13 s). Diagnose läuft einmal pro Analyse-Lauf und Event, nicht pro Bin. `analyze_turbine` 104 Aufrufe, 5,5 s. `aggregate_closed_bins` 29 Aufrufe, 51 s (größter Lauf 20,6 s beim ersten Nachholen). Der vorgeschlagene Fix ist nicht nötig und **nicht umgesetzt**.
+- **Messlauf „nachher“** (Böen 15 %, sonst identischer Code):
+  - alle drei Enden bei **185 s (3:05 min)**
+  - Simulator nach 67 s, Backfill-Publish 104,6 s
+  - Diagnose 19 Aufrufe in 0,4 s
+- **Bewertung:** Die Laufzeit schwankt mit dem Zustand der Docker-VM: 185–299 s in diesem Schritt, 503 s in M6. Bei gleichem Code liegt der Unterschied im Ingest-Durchsatz und im Container-Start. **§11 (≤ 5 min ab Simulator-Start) ist in beiden sauberen Läufen erfüllt, im M6-Lauf nicht.** §11 nicht geändert.
+- **Optionen, falls robuste Reserve gewünscht** (Entscheidung Nutzer):
+  1. Hebel 2: zweite Ingestion-Instanz (`scale: 2`, Inserts idempotent).
+  2. Docker-VM vergrößern (z. B. 6 CPUs, 6 GB) und als Voraussetzung im README nennen.
+  3. Backfill-Dauer für die Demo verkürzen. Geht nicht ohne Weiteres, weil R4 7 Tage Historie braucht.
+- **Wiederholte Prüfungen nach M6b** (Stack „nachher“):
+  - Falschalarm: T1 0 Events.
+  - Kill-Test Diagnose: Sperre nachweislich gewährt, 1 Transaktion mitten im DELETE blockiert, nach dem Kill 0 Zeilen, nach dem Neustart MD5-identisch, keine Duplikate; zweite Runde ohne Änderung.
+  - Live 5 min: ein neuer Bin analysiert, T2/T3/T4 offen und Diagnosen stabil.
+  - Events: T2 1 (R1 1,00), T3 3 (2 × Fallback, dann R4 1,00), T4 1 (R2 0,84). T3 flattert erwartungsgemäß weiter, siehe Thema 1.
 
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
