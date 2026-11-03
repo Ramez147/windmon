@@ -5,6 +5,7 @@ as explicit arguments and never reads the environment itself.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from urllib.parse import quote
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +21,12 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_host: str = "postgres"
     postgres_port: int = 5432
+
+    db_connect_max_attempts: int = 10
+    db_connect_initial_backoff_s: float = 1.0
+    db_connect_max_backoff_s: float = 10.0
+
+    seed_dir: Path = Path("/seed")
 
     rabbitmq_user: str
     rabbitmq_password: str

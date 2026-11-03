@@ -10,6 +10,9 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic>=2.7,<3",
     "pydantic-settings>=2.3,<3",
+    "sqlalchemy>=2.0.30,<2.1",
+    "alembic>=1.13,<2",
+    "psycopg[binary]>=3.2,<4",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +35,8 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
+# backend/alembic/ (migration scripts) would otherwise shadow the alembic package
+known-third-party = ["alembic"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -41,7 +46,8 @@ files = ["app", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+markers = ["integration: needs a running PostgreSQL (POSTGRES_* env)"]
 
 [tool.coverage.run]
 source = ["app"]

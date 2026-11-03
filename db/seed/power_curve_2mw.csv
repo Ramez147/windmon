@@ -1,0 +1,18 @@
+# GENERISCHE / SIMULIERTE Leistungskennlinie einer 2-MW-Windkraftanlage.
+# Keine Herstellerkurve. Nur für Demo und Tests von WindMon.
+# Cut-in 3 m/s, Nennwind 12 m/s, Nennleistung 2000 kW, Stützpunkte in 1-m/s-Schritten.
+# Oberhalb des letzten Stützpunkts gilt konstant die Nennleistung (rated_power_kw).
+wind_speed_ms,power_kw
+0,0
+1,0
+2,0
+3,25
+4,100
+5,220
+6,390
+7,620
+8,910
+9,1250
+10,1600
+11,1870
+12,2000

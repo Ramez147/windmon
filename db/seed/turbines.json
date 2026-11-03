@@ -1,0 +1,41 @@
+{
+  "_comment": "SIMULIERTE Demo-Turbinen. Feste UUIDs, damit Simulator und Tests sie kennen. Szenarien (siehe SPEC §7): T1 gesund, T2 Yaw-Error, T3 Verschmutzung, T4 Pitch-Fehlstellung.",
+  "turbines": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "T1",
+      "location": "Demo-Windpark (simuliert), Standort 1",
+      "cut_in_speed_ms": 3.0,
+      "cut_out_speed_ms": 25.0,
+      "rated_power_kw": 2000.0,
+      "power_curve": "power_curve_2mw.csv"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "T2",
+      "location": "Demo-Windpark (simuliert), Standort 2",
+      "cut_in_speed_ms": 3.0,
+      "cut_out_speed_ms": 25.0,
+      "rated_power_kw": 2000.0,
+      "power_curve": "power_curve_2mw.csv"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "T3",
+      "location": "Demo-Windpark (simuliert), Standort 3",
+      "cut_in_speed_ms": 3.0,
+      "cut_out_speed_ms": 25.0,
+      "rated_power_kw": 2000.0,
+      "power_curve": "power_curve_2mw.csv"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "T4",
+      "location": "Demo-Windpark (simuliert), Standort 4",
+      "cut_in_speed_ms": 3.0,
+      "cut_out_speed_ms": 25.0,
+      "rated_power_kw": 2000.0,
+      "power_curve": "power_curve_2mw.csv"
+    }
+  ]
+}

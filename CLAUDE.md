@@ -18,10 +18,16 @@ cp .env.example .env              # once
 docker compose up -d --build --wait   # start stack, wait for healthchecks
 docker compose ps                 # health status
 docker compose down               # stop (add -v to drop volumes)
-bash scripts/check.sh             # ruff + ruff format --check + mypy + pytest (Python 3.12 in Docker)
-bash scripts/check.sh -k config   # extra args go to pytest
+bash scripts/check.sh             # ruff + ruff format --check + mypy + pytest (unit + integration)
+bash scripts/check.sh -m "not integration"   # extra args go to pytest
+docker compose --profile dev run --rm tests ruff format .            # auto-format
+docker compose --profile dev run --rm tests alembic revision --autogenerate -m "msg"
+docker compose run --rm migrate   # migrate to head + idempotent seed (also runs on `up`)
 ```
-Local Python on this machine is 3.11/3.14, so checks run in the `windmon-backend-dev` image (`backend/Dockerfile`, target `dev`).
+Local Python on this machine is 3.11/3.14, so checks run in the compose service `tests`
+(profile `dev`, image `windmon-backend-dev`, `./backend` bind-mounted, Postgres started automatically).
+In Git Bash prefix docker commands that pass container paths with `MSYS_NO_PATHCONV=1`.
+Integration tests create and drop a throwaway database `<POSTGRES_DB>_test_<hex>` per session.
 
 ## Architecture (short)
 Simulator → RabbitMQ (`telemetry` → `telemetry.raw`, DLX `telemetry.dlx` → `telemetry.dlq`) → ingestion consumer → `raw_telemetry`.
@@ -29,7 +35,9 @@ Celery beat → aggregate closed 10-min bins (event-time watermark) → `telemet
 Dashboard (Streamlit) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Postgres.
 
 ## Layout
-- `backend/app/core` – config (`Settings`, `get_settings()`), logging
+- `backend/app/core` – config (`Settings`, `get_settings()`), logging, `db.py` (engine, retry), `enums.py`
+- `backend/app/models` – SQLAlchemy models; enums stored as VARCHAR + CHECK, naming convention in `base.py`
+- `backend/app/seed` – pure seed parser + idempotent loader; `app/migrate.py` = `migrate` service entrypoint
 - `backend/app/{schemas,models,repositories,ingestion,preprocessing,analysis,diagnostics,tasks,api}` – see SPEC §2
 - `backend/Dockerfile` – build context is the **repo root**; targets `dev` and `runtime`
 - `db/seed` – turbines + generic (simulated) 2 MW power curve

@@ -5,7 +5,7 @@
 | # | Meilenstein | Status |
 |---|---|---|
 | M0 | Repo-Gerüst, Compose (Postgres + RabbitMQ + Healthchecks), `.env.example`, CI-Skelett | ✅ erledigt |
-| M1 | Datenmodell, Alembic, Seed, `migrate`-Service | offen |
+| M1 | Datenmodell, Alembic, Seed, `migrate`-Service | ✅ erledigt |
 | M2 | Pydantic-Validierung (TDD) | offen |
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | offen |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | offen |
@@ -23,12 +23,34 @@
 - `.github/workflows/ci.yml`: Backend-Lint und Tests sowie `docker compose config`.
 - Prüfung: `docker compose up -d --wait` → beide Services *healthy*, Management-UI antwortet mit HTTP 200, `scripts/check.sh` grün (5 Tests).
 
+### M1 – erledigt
+- SQLAlchemy-2-Modelle (`app/models/`): `turbine`, `power_curve_point`, `raw_telemetry`, `telemetry_data` (mit `is_valid`, `filter_reason`, `deviation_pct`, `sample_count`, `yaw_error_deg`), `underperformance_event` (mit `end_time`, `status`), `diagnostic_log`. Alle Zeitstempel `TIMESTAMPTZ`, UUID-PKs mit `gen_random_uuid()`.
+- Aufzählungen als `VARCHAR` + `CHECK` (`app/core/enums.py`). Weitere DB-Constraints:
+  - `is_valid` ⇔ `filter_reason IS NULL`
+  - `deviation_pct` nur an gültigen Bins
+  - `open` ⇔ `end_time IS NULL`, `end_time ≥ start_time`
+  - partieller Unique-Index „ein offenes Event pro Turbine“
+  - `confidence_score` in [0, 1]
+  - `cut_in < cut_out`, `rated_power_kw > 0`
+- Alembic-Revision `3559814b6653` (initial schema). Per Autogenerate erzeugt und von Hand geprüft; ein Test stellt sicher, dass Modelle und Migration übereinstimmen.
+- Seed (`db/seed/`): `turbines.json` mit T1–T4 und festen UUIDs `00000000-0000-4000-8000-00000000000N`, dazu `power_curve_2mw.csv` (generisch/simuliert, 13 Stützpunkte 0–12 m/s).
+  - Der Parser (`app/seed/parsing.py`) ist pure und test-first entwickelt.
+  - Der Loader fügt mit `ON CONFLICT DO NOTHING` ein und ändert bestehende Zeilen nie.
+- Service `migrate` (`python -m app.migrate`): wartet mit exponentiellem Backoff auf die DB, migriert auf `head` und seedet.
+- Dev-Service `tests` (Profil `dev`). `scripts/check.sh` startet Postgres und führt Unit- und Integrationstests aus. Im CI läuft Postgres als Service-Container.
+- Prüfung:
+  - `migrate` Lauf 1: 4 Turbinen, 52 Kennlinienpunkte, Exit 0.
+  - Lauf 2: 0 eingefügt, Inhalt identisch (MD5), Exit 0.
+  - `scripts/check.sh` grün: 53 Tests, 94 % Coverage. Die Integrationstests decken Unique, FKs, CHECKs, ein offenes Event pro Turbine, TIMESTAMPTZ, Downgrade/Upgrade und Seed-Idempotenz ab.
+- Kennlinie vom Nutzer geprüft und freigegeben.
+
 ## Offen / später zu klären
 - `SIM_TIME_FACTOR` für den Backfill: in M3 so kalibrieren, dass 8 Tage × 4 Turbinen (~277k Samples bei 10 s) die Demo nicht über 5 Min hinaus verzögern.
 - Anzahl der Böen pro Tag („mehrmals täglich“): Wert in M6 festlegen und hier eintragen.
 - T4: Modell für den Leistungsverlust durch ~8° Pitch-Fehlstellung (M6), als Demo-Annahme dokumentieren.
 - Dashboard-Refresh-Intervall (M7).
 - GitHub-Remote: kommt später, bis dahin nur lokale Commits. CI läuft erst nach einem Push.
+- **Beobachtung für M5/M6:** `MIN_EXPECTED_POWER_PCT=5` ist im steilen Kennlinienbereich um 4 m/s empfindlich für Fehlalarme. 5 % Nennleistung (100 kW) werden genau bei 4 m/s erreicht, Bins mit mittlerem Wind < 4 m/s sind also nicht bewertbar. Treten im Stack Fehlalarme auf, kann der Wert auf 10 angehoben werden. Vorerst keine Änderung.
 
 ## Entscheidungen
 
@@ -77,6 +99,13 @@
 - **B11:** R3 nutzt den Temperatur-Mittelwert im Diagnose-Fenster. „Leistungsrückgang“ heißt: Das Event existiert, es gibt keine eigene Schwelle.
 - **B12:** R4-Trend = lineare Regression der `deviation_pct` gültiger Bins über 7 Tage, Schwelle 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`). R4 darf als einzige Regel über das Event-Fenster hinausschauen. SPEC §5.3 ist entsprechend angepasst.
 - **B13:** Die Konfidenz-Formel richtet sich danach, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, begrenzt auf [0, 1]; dokumentiert im Code. Fallback = 0,2. Regeln beeinflussen sich nicht gegenseitig.
+
+### Spec-Auslegungen (freigegeben nach M1, in SPEC.md enthalten)
+1. „Tag n“ = n-ter 24-h-Abschnitt ab Backfill-Start.
+2. `filter_reason` eines ungültigen Bins = häufigster Filtergrund im Bin. War der Bin schon vor dem Filtern zu dünn, gilt `insufficient_samples`.
+3. `end_time` eines geschlossenen Events = Ende des letzten Bins.
+4. R4 „Yaw/Pitch/Temperatur unauffällig“ = R1–R3 lösen nicht aus.
+5. Der Validator erhält Turbinen-Registry und aktuelle Uhrzeit als Kontext und bleibt pure.
 
 ### Seed (B1)
 - Generische 2-MW-Kennlinie selbst gesetzt (Cut-in 3 m/s, Nennwind 12 m/s, 2000 kW, Schritte von 1 m/s). In Seed und README als „generisch/simuliert“ gekennzeichnet; muss noch vom Nutzer geprüft werden.

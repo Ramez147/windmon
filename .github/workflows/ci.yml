@@ -12,6 +12,26 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: windmon
+          POSTGRES_PASSWORD: windmon_ci
+          POSTGRES_DB: windmon
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U windmon -d windmon"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_USER: windmon
+      POSTGRES_PASSWORD: windmon_ci
+      POSTGRES_DB: windmon
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      RABBITMQ_USER: windmon
+      RABBITMQ_PASSWORD: windmon_ci
+      SEED_DIR: ${{ github.workspace }}/db/seed
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
