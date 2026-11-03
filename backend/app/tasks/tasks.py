@@ -11,7 +11,14 @@ from app.core.config import get_settings
 from app.core.db import make_engine
 from app.repositories.telemetry import delete_raw_before
 from app.tasks.aggregation import aggregate_closed_bins
-from app.tasks.celery_app import TASK_AGGREGATE, TASK_ANALYZE, TASK_CLEANUP, celery_app
+from app.tasks.analysis import analyze_turbine
+from app.tasks.celery_app import (
+    TASK_AGGREGATE,
+    TASK_ANALYZE,
+    TASK_CLEANUP,
+    TASK_DIAGNOSE,
+    celery_app,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +52,27 @@ def aggregate_closed_bins_task() -> None:
 
 @celery_app.task(name=TASK_ANALYZE)
 def analyze_turbine_task(turbine_id: str) -> None:
-    # M5: power curve analysis of all not yet analysed bins of this turbine,
-    # serial per turbine in event-time order (see PROGRESS.md, M4 decisions)
-    logger.info("analysis stub: turbine %s has new bins", uuid.UUID(turbine_id))
+    result = analyze_turbine(_engine(), get_settings(), uuid.UUID(turbine_id))
+    if result.bins:
+        logger.info(
+            "analysed %d bins of turbine %s (%d assessable, events opened=%d closed=%d)%s",
+            result.bins,
+            turbine_id,
+            result.assessable,
+            result.opened,
+            result.closed,
+            ", re-triggering for the rest" if result.more_pending else "",
+        )
+    for event_id in result.events_to_diagnose:
+        diagnose_event_task.delay(str(event_id))
+    if result.more_pending:
+        analyze_turbine_task.delay(turbine_id)
+
+
+@celery_app.task(name=TASK_DIAGNOSE)
+def diagnose_event_task(event_id: str) -> None:
+    # M6: rule-based diagnostic engine, replaces the event's diagnostic_log rows
+    logger.info("diagnosis stub: event %s", uuid.UUID(event_id))
 
 
 @celery_app.task(name=TASK_CLEANUP)

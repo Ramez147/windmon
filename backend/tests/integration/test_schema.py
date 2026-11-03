@@ -98,9 +98,9 @@ def test_all_timestamp_columns_are_timestamptz(conn: Connection) -> None:
         )
     ).all()
 
-    # raw_telemetry: timestamp, received_at · telemetry_data: timestamp
+    # raw_telemetry: timestamp, received_at · telemetry_data: timestamp, analyzed_at
     # underperformance_event: start_time, end_time · diagnostic_log: created_at
-    assert len(rows) == 6
+    assert len(rows) == 7
     assert {row.data_type for row in rows} == {"timestamp with time zone"}
 
 

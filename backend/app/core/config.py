@@ -65,6 +65,17 @@ class Settings(BaseSettings):
     raw_retention_days: float = 14.0
     cleanup_hour_utc: int = 3
 
+    # Power curve analysis and events (SPEC §5.2)
+    min_expected_power_pct: float = 5.0
+    analysis_window_bins: int = 2
+    analysis_max_gap_bins: int = 3
+    deviation_threshold_pct: float = 12.0
+    close_threshold_pct: float = 10.0
+    severity_medium_pct: float = 20.0
+    severity_high_pct: float = 35.0
+    event_stale_close_hours: float = 24.0
+    analysis_max_bins_per_run: int = 1000
+
     # Celery
     celery_worker_concurrency: int = 2
 

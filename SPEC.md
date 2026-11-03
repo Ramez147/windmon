@@ -116,7 +116,7 @@ Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüsse
 Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine_id` (FK), `timestamp`, `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (`RAW_RETENTION_DAYS`, Default **14 Tage**, Cleanup-Task).
 
 ### TelemetryData (10-Minuten-Bins)
-`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable). Unique (turbine_id, timestamp).
+`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable), `analyzed_at` (TIMESTAMPTZ, nullable; gesetzt, sobald die Power-Curve-Analyse den Bin verarbeitet hat). Unique (turbine_id, timestamp).
 
 **Alle** Bins werden gespeichert, auch gefilterte (`is_valid = false`, `filter_reason` gesetzt). Es gilt: `is_valid = true` ⇔ `filter_reason IS NULL`. `deviation_pct` ist nur bei gültigen, bewertbaren Bins gesetzt (siehe §5.2).
 
@@ -196,7 +196,7 @@ Gefilterte Bins dürfen **nie** ein Event auslösen.
 
 Läuft per **Task-Chain** direkt nach jedem Aggregationslauf für jeden neu gespeicherten gültigen Bin.
 
-`P_soll = interpolate(PowerCurvePoint, wind_speed_ms des Bins)` (Interpolation beim **mittleren** Wind des Bins).
+`P_soll = interpolate(PowerCurvePoint, wind_speed_ms des Bins)` (Interpolation beim **mittleren** Wind des Bins). Unterhalb `cut_in_speed_ms` ist `P_soll = 0`, oberhalb des letzten Stützpunkts `rated_power_kw`.
 
 `deviation_pct = (P_soll − P_ist) / P_soll × 100`, nur berechnet (und am Bin gespeichert), wenn `P_soll ≥ MIN_EXPECTED_POWER_PCT` (Default 5 %) der Nennleistung. Ein solcher Bin heißt **bewertbar**.
 
@@ -205,12 +205,14 @@ Läuft per **Task-Chain** direkt nach jedem Aggregationslauf für jeden neu gesp
 **Severity** (konfigurierbar, Untergrenze jeweils inklusive): `low` [12, 20) % · `medium` [20, 35] % · `high` > 35 %. Maßgeblich ist das Maximum des Fenster-Mittelwerts über die Event-Laufzeit; die Severity steigt nur.
 
 **Ablauf:**
-- Kein offenes Event und Fenster-Mittel > Schwelle → Event anlegen.
+- Kein offenes Event und Fenster-Mittel > Schwelle → Event anlegen. `start_time` = Beginn des ersten Bins im auslösenden Fenster.
 - Offenes Event → fortschreiben (`deviation_pct` = Maximum, Severity ggf. erhöhen).
 - Event angelegt oder fortgeschrieben → Task `diagnose_event` anstoßen.
 - Fenster-Mittel < `CLOSE_THRESHOLD_PCT` (Default **10 %**) → Event schließen (`end_time` = Ende des letzten Bins). Diese Hysterese zwischen 10 % und 12 % verhindert Flattern.
-- Kommen für eine Turbine mit offenem Event nur gefilterte oder nicht bewertbare Bins, bleibt das Event offen. Nach `EVENT_STALE_CLOSE_HOURS` (Default 24 h, Event-Time) ohne gültigen bewertbaren Bin wird es automatisch geschlossen.
+- Kommen für eine Turbine mit offenem Event nur gefilterte oder nicht bewertbare Bins, bleibt das Event offen. Nach `EVENT_STALE_CLOSE_HOURS` (Default 24 h, **nur Event-Time**, nie Wanduhr) ohne gültigen bewertbaren Bin wird es automatisch geschlossen; `end_time` = Ende des letzten bewertbaren Bins.
 - Event-Erzeugung < 1 s ab „Bin gespeichert".
+
+**Ausführung:** `analyze_turbine(turbine_id)` verarbeitet alle Bins mit `analyzed_at IS NULL` in Event-Time-Reihenfolge in einer Transaktion, seriell pro Turbine (Advisory-Lock je Turbine). Der Zustand (Fenster, offenes Event, letzter bewertbarer Bin) wird bei jedem Lauf aus der Datenbank rekonstruiert; dadurch sind Läufe idempotent und restart-sicher. Nach Eventstart oder -fortschreibung folgt `diagnose_event`.
 
 ### 5.3 Diagnostic Engine (regelbasiert, erklärbar)
 

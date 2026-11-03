@@ -3,7 +3,7 @@
 Task queues live on their own exchange `windmon.tasks`, separate from the
 telemetry exchanges and queues.
 - windmon.aggregation  aggregate_closed_bins (non-overlapping via advisory lock)
-- windmon.analysis     analyze_turbine (M5: serial per turbine, see PROGRESS.md)
+- windmon.analysis     analyze_turbine (serial per turbine via advisory lock), diagnose_event
 - windmon.maintenance  cleanup_raw_telemetry
 """
 
@@ -23,6 +23,7 @@ QUEUE_MAINTENANCE = "windmon.maintenance"
 TASK_AGGREGATE = "windmon.aggregate_closed_bins"
 TASK_ANALYZE = "windmon.analyze_turbine"
 TASK_CLEANUP = "windmon.cleanup_raw_telemetry"
+TASK_DIAGNOSE = "windmon.diagnose_event"
 
 
 def _route(queue: str) -> dict[str, str]:
@@ -43,6 +44,7 @@ def create_celery(settings: Settings) -> Celery:
         task_routes={
             TASK_AGGREGATE: _route(QUEUE_AGGREGATION),
             TASK_ANALYZE: _route(QUEUE_ANALYSIS),
+            TASK_DIAGNOSE: _route(QUEUE_ANALYSIS),
             TASK_CLEANUP: _route(QUEUE_MAINTENANCE),
         },
         # No result backend; tasks report through logs and the database

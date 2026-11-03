@@ -25,6 +25,7 @@ docker compose logs -f simulator ingestion   # backfill progress / ingestion tot
 docker compose logs -f worker beat           # aggregation runs, analysis stub
 docker compose exec worker celery -A app.tasks.celery_app call windmon.aggregate_closed_bins
 docker compose exec worker celery -A app.tasks.celery_app call windmon.cleanup_raw_telemetry
+docker compose exec worker celery -A app.tasks.celery_app call windmon.analyze_turbine --args='["<turbine-uuid>"]'
 # Fast backfill for experiments: SIM_BACKFILL_DAYS=0.1 in .env, then `docker compose up -d simulator`
 # DLQ / queue counts: http://localhost:15672 (user/pass from .env); API docs: http://localhost:8000/api/docs
 docker compose --profile dev run --rm tests ruff format .            # auto-format
@@ -54,7 +55,9 @@ Dashboard (Streamlit) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Post
 - `simulator/windsim` – `clock.py` (one time base: backfill → live), `model.py` (healthy physics), `malformed.py`, `publisher.py` (confirms). Topology must match `backend/app/ingestion/topology.py`.
 - `backend/app/preprocessing` – PURE: `filters.py`, `aggregation.py` (bins, watermark `pending_range`)
 - `backend/app/tasks` – `aggregation.py` (DB job, advisory lock, per-turbine transactions), `celery_app.py` (queues `windmon.aggregation|analysis|maintenance` on exchange `windmon.tasks`), `tasks.py` (thin Celery tasks), `beat.py` (heartbeat scheduler). Exactly one beat instance.
-- `backend/app/{analysis,diagnostics}` – M5/M6, see SPEC §2
+- `backend/app/analysis` – PURE: `power_curve.py` (interpolation, deviation), `analyzer.py` (state machine `step`, `rebuild_window`, severity)
+- `backend/app/tasks/analysis.py` – one transaction per run: per-turbine advisory xact lock, state rebuilt from DB, bins with `analyzed_at IS NULL` in event-time order
+- `backend/app/diagnostics` – M6, see SPEC §2
 - `backend/Dockerfile` – build context is the **repo root**; targets `dev` and `runtime`
 - `db/seed` – turbines + generic (simulated) 2 MW power curve
 - `scripts/` – `check.sh`, later `smoke_test.sh`

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.enums import FilterReason, StatusFlag
@@ -38,6 +38,13 @@ class TelemetryData(Base):
         ),
         CheckConstraint("deviation_pct IS NULL OR is_valid", name="deviation_only_on_valid"),
         CheckConstraint("sample_count >= 0", name="sample_count_non_negative"),
+        # pending analysis work per turbine (analyze_turbine catch-up)
+        Index(
+            "ix_telemetry_data_unanalyzed",
+            "turbine_id",
+            "timestamp",
+            postgresql_where=text("analyzed_at IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -55,3 +62,5 @@ class TelemetryData(Base):
         str_enum(FilterReason, "filter_reason")
     )
     deviation_pct: Mapped[float | None]
+    # set by the power curve analysis (M5); NULL = not analysed yet
+    analyzed_at: Mapped[datetime | None] = utc_timestamp(nullable=True)

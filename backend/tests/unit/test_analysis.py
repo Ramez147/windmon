@@ -1,0 +1,299 @@
+"""Power curve analyzer (SPEC §5.2): pure interpolation, deviation, window and event lifecycle."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.analysis.analyzer import (
+    AnalyzerConfig,
+    AnalyzerState,
+    BinInput,
+    EventClosed,
+    EventContinued,
+    EventOpened,
+    OpenEvent,
+    WindowEntry,
+    rebuild_window,
+    severity_for,
+    step,
+)
+from app.analysis.power_curve import ReferenceCurve, deviation_pct
+from app.core.enums import Severity
+
+CURVE = ReferenceCurve(
+    wind_speeds=(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+    powers=(0, 0, 0, 25, 100, 220, 390, 620, 910, 1250, 1600, 1870, 2000),
+    rated_power_kw=2000.0,
+    cut_in_speed_ms=3.0,
+)
+CONFIG = AnalyzerConfig(
+    bin_size_s=600,
+    window_bins=2,
+    max_gap_bins=3,
+    min_expected_power_pct=5.0,
+    threshold_pct=12.0,
+    close_threshold_pct=10.0,
+    severity_medium_pct=20.0,
+    severity_high_pct=35.0,
+    stale_close_hours=24.0,
+)
+T0 = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+BIN = timedelta(minutes=10)
+
+Action = EventOpened | EventContinued | EventClosed
+
+
+def run(
+    deviations: list[float | None], state: AnalyzerState | None = None, start: datetime = T0
+) -> tuple[AnalyzerState, list[tuple[int, Action]]]:
+    """Feed consecutive bins; returns final state and (bin index, action) pairs."""
+    state = state or AnalyzerState()
+    actions: list[tuple[int, Action]] = []
+    for i, dev in enumerate(deviations):
+        state, new = step(state, BinInput(timestamp=start + i * BIN, deviation_pct=dev), CONFIG)
+        actions.extend((i, a) for a in new)
+    return state, actions
+
+
+def kinds(actions: list[tuple[int, Action]]) -> list[tuple[int, str]]:
+    return [(i, type(a).__name__) for i, a in actions]
+
+
+# --- interpolation ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("wind", "expected"),
+    [
+        (8.0, 910.0),  # support point
+        (8.5, 1080.0),  # midpoint 910..1250
+        (3.5, 62.5),
+        (3.0, 25.0),  # exactly cut-in
+        (12.0, 2000.0),  # rated wind
+        (14.0, 2000.0),  # above rated: constant rated power
+        (24.9, 2000.0),
+    ],
+)
+def test_expected_power_interpolates_linearly(wind: float, expected: float) -> None:
+    assert CURVE.expected_power(wind) == pytest.approx(expected)
+
+
+def test_expected_power_is_zero_below_cut_in() -> None:
+    # the curve alone would give 12.5 kW at 2.5 m/s
+    assert CURVE.expected_power(2.5) == 0.0
+    assert CURVE.expected_power(0.0) == 0.0
+
+
+def test_deviation_is_relative_shortfall_in_percent() -> None:
+    assert deviation_pct(910.0, 728.0, 2000.0, 5.0) == pytest.approx(20.0)
+    assert deviation_pct(1000.0, 1100.0, 2000.0, 5.0) == pytest.approx(-10.0)
+
+
+def test_deviation_needs_minimum_expected_power() -> None:
+    assert deviation_pct(99.9, 0.0, 2000.0, 5.0) is None
+    assert deviation_pct(100.0, 90.0, 2000.0, 5.0) == pytest.approx(10.0)
+
+
+# --- severity --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("deviation", "severity"),
+    [
+        (12.01, Severity.LOW),
+        (19.99, Severity.LOW),
+        (20.0, Severity.MEDIUM),
+        (34.99, Severity.MEDIUM),
+        (35.0, Severity.MEDIUM),
+        (35.01, Severity.HIGH),
+        (80.0, Severity.HIGH),
+    ],
+)
+def test_severity_bounds(deviation: float, severity: Severity) -> None:
+    assert severity_for(deviation, CONFIG) is severity
+
+
+# --- events (SPEC §10) -----------------------------------------------------
+
+
+def test_eleven_percent_never_triggers() -> None:
+    _, actions = run([11.0] * 20)
+
+    assert actions == []
+
+
+def test_thirteen_percent_over_the_window_triggers_once() -> None:
+    _, actions = run([0.0, 13.0, 13.0, 13.0])
+
+    assert kinds(actions) == [(2, "EventOpened"), (3, "EventContinued")]
+    opened = actions[0][1]
+    assert isinstance(opened, EventOpened)
+    assert opened.event.start_time == T0 + BIN  # first bin of the triggering window
+    assert opened.event.deviation_pct == pytest.approx(13.0)
+    assert opened.event.severity is Severity.LOW
+
+
+def test_single_bin_needs_a_full_window() -> None:
+    _, actions = run([13.0])
+
+    assert actions == []
+
+
+def test_gust_shorter_than_five_minutes_does_not_trigger() -> None:
+    # 15 % for < 5 min shows up as ~7.5 % in the 10-minute mean
+    _, actions = run([0.5, -0.3, 7.5, 0.2, 0.1, 7.5, -0.4])
+
+    assert actions == []
+
+
+def test_filtered_bins_never_trigger() -> None:
+    # storm / low wind / status: not assessable, regardless of the actual power
+    _, actions = run([None] * 30)
+
+    assert actions == []
+
+
+def test_bins_below_min_expected_power_do_not_count_in_window() -> None:
+    _, actions = run([13.0, None, None, 13.0])
+
+    assert kinds(actions) == [(3, "EventOpened")]
+    opened = actions[0][1]
+    assert isinstance(opened, EventOpened)
+    assert opened.event.start_time == T0
+
+
+def test_gap_of_three_bins_keeps_the_window() -> None:
+    _, actions = run([13.0, None, None, None, 13.0])
+
+    assert kinds(actions) == [(4, "EventOpened")]
+
+
+def test_gap_of_more_than_three_bins_resets_the_window() -> None:
+    _, actions = run([13.0, None, None, None, None, 13.0])
+
+    assert actions == []
+
+
+def test_gap_by_missing_bins_resets_the_window() -> None:
+    state, first = step(AnalyzerState(), BinInput(T0, 13.0), CONFIG)
+    state, second = step(state, BinInput(T0 + 5 * BIN, 13.0), CONFIG)
+
+    assert first == [] and second == []
+    assert [e.timestamp for e in state.window] == [T0 + 5 * BIN]
+
+
+def test_event_closes_below_close_threshold_with_end_of_last_bin() -> None:
+    _, actions = run([20.0, 20.0, 10.0, 10.0, 9.0])
+
+    # mean 15 -> continue; mean 10 is not < 10 -> continue; mean 9.5 -> close
+    assert kinds(actions) == [
+        (1, "EventOpened"),
+        (2, "EventContinued"),
+        (3, "EventContinued"),
+        (4, "EventClosed"),
+    ]
+    closed = actions[-1][1]
+    assert isinstance(closed, EventClosed)
+    assert closed.end_time == T0 + 5 * BIN
+    assert closed.stale is False
+
+
+def test_hysteresis_between_ten_and_twelve_percent() -> None:
+    # 11 % keeps an open event alive but would not have opened one
+    _, actions = run([15.0, 15.0, 11.0, 11.0, 11.0])
+
+    assert [k for _, k in kinds(actions)] == ["EventOpened"] + ["EventContinued"] * 3
+
+
+def test_severity_and_deviation_follow_the_maximum_only_upwards() -> None:
+    _, actions = run([13.0, 13.0, 25.0, 25.0, 40.0, 40.0, 15.0, 15.0])
+
+    events = [a.event for _, a in actions if isinstance(a, EventOpened | EventContinued)]
+    # window means: 13, 19, 25, 32.5, 40, 27.5, 15
+    assert [e.severity for e in events] == [
+        Severity.LOW,
+        Severity.LOW,
+        Severity.MEDIUM,
+        Severity.MEDIUM,
+        Severity.HIGH,
+        Severity.HIGH,
+        Severity.HIGH,
+    ]
+    assert events[-1].deviation_pct == pytest.approx(40.0)
+
+
+def test_exactly_twenty_and_thirty_five_percent_are_medium() -> None:
+    _, at_20 = run([20.0, 20.0])
+    _, at_35 = run([35.0, 35.0])
+
+    assert isinstance(at_20[0][1], EventOpened) and at_20[0][1].event.severity is Severity.MEDIUM
+    assert isinstance(at_35[0][1], EventOpened) and at_35[0][1].event.severity is Severity.MEDIUM
+
+
+def test_new_event_can_open_after_close() -> None:
+    _, actions = run([15.0, 15.0, 0.0, 0.0, 0.0, 15.0, 15.0])
+
+    assert [k for _, k in kinds(actions)].count("EventOpened") == 2
+
+
+# --- stale close (event time only) -----------------------------------------
+
+
+def test_open_event_without_valid_bins_closes_after_24h_event_time() -> None:
+    bins_per_day = 24 * 6
+    state, actions = run([15.0, 15.0] + [None] * (bins_per_day - 1))
+    assert kinds(actions) == [(1, "EventOpened")]  # 23h50 after the last valid bin: open
+
+    state, more = step(state, BinInput(T0 + (bins_per_day + 1) * BIN, None), CONFIG)
+
+    [closed] = more
+    assert isinstance(closed, EventClosed)
+    assert closed.stale is True
+    assert closed.end_time == T0 + 2 * BIN  # end of the last assessable bin
+    assert state.open_event is None
+
+
+def test_without_new_bins_an_open_event_stays_open() -> None:
+    # no wall clock anywhere: nothing happens unless bins arrive
+    state, _ = run([15.0, 15.0])
+
+    assert state.open_event is not None
+
+
+# --- restart safety --------------------------------------------------------
+
+
+def test_rebuild_window_keeps_last_n_and_applies_gap_rule() -> None:
+    entries = [WindowEntry(T0 + i * BIN, 1.0) for i in (0, 1, 7, 8)]
+
+    assert [e.timestamp for e in rebuild_window(entries, CONFIG)] == [T0 + 7 * BIN, T0 + 8 * BIN]
+    assert [e.timestamp for e in rebuild_window(entries[:2], CONFIG)] == [T0, T0 + BIN]
+    gap = [WindowEntry(T0, 1.0), WindowEntry(T0 + 5 * BIN, 1.0)]
+    assert [e.timestamp for e in rebuild_window(gap, CONFIG)] == [T0 + 5 * BIN]
+
+
+def test_split_run_with_rebuilt_state_matches_continuous_run() -> None:
+    series: list[float | None] = [0, 13, 14, None, 25, 9, 8, None, None, 30, 30, 5, 2, 13, None]
+    _, continuous = run(series)
+
+    for cut in range(1, len(series)):
+        state, first = run(series[:cut])
+        # what a fresh run reconstructs from the database
+        history = [
+            WindowEntry(T0 + i * BIN, d) for i, d in enumerate(series[:cut]) if d is not None
+        ]
+        last_end = history[-1].timestamp + BIN if history else None
+        rebuilt = AnalyzerState(
+            window=rebuild_window(history[-CONFIG.window_bins :], CONFIG),
+            open_event=state.open_event,
+            last_assessable_end=last_end,
+        )
+        _, second = run(series[cut:], rebuilt, start=T0 + cut * BIN)
+
+        assert first + [(i + cut, a) for i, a in second] == continuous, f"cut at {cut}"
+
+
+def test_open_event_state_is_plain_data() -> None:
+    event = OpenEvent(start_time=T0, deviation_pct=13.0, severity=Severity.LOW)
+
+    assert AnalyzerState(open_event=event).open_event == event

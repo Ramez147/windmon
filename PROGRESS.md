@@ -9,7 +9,7 @@
 | M2 | Pydantic-Validierung (TDD) | ✅ erledigt |
 | M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | ✅ erledigt |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | ✅ erledigt |
-| M5 | Power-Curve-Analyzer, Events | offen |
+| M5 | Power-Curve-Analyzer, Events | ✅ erledigt |
 | M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | offen |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | offen |
 | M8 | Smoke-Test, README, CI, Aufräumen | offen |
@@ -133,6 +133,43 @@
   - Alle Bins aggregiert nach **333 s** ab `up` (vorher 489 s), also **259 s = 4:19 min ab Simulator-Start**.
   - 1.153 Bins je Turbine, lückenlos.
 
+### Fix nach Startzeit
+- **RabbitMQ-Healthcheck-Race:** Mit `start_interval: 1s` lief `rabbitmq-diagnostics` (als root), bevor der Server sein Erlang-Cookie angelegt hatte. Das Cookie gehörte dann root, der Server stürzte mit `eacces` ab (Restart-Schleife, „dependency failed to start“). Reproduzierbar beim ersten M5-Start.
+- Fix: Probe erst, wenn `/var/lib/rabbitmq/.erlang.cookie` existiert (Commit `a28aaf6`).
+- Danach drei frische Starts ohne Neustart; der Simulator lief nach 21–35 s.
+
+### M5 – erledigt
+- **Pure Logik** (test-first, 36 Unit-Tests):
+  - `app/analysis/power_curve.py`: `ReferenceCurve.expected_power` (0 unter Cut-in, Nennleistung über dem letzten Punkt) und `deviation_pct` (None unter 5 % Nennleistung).
+  - `app/analysis/analyzer.py`: `severity_for`, `step()` als Zustandsmaschine (Fenster, Lückenregel, Öffnen/Fortschreiben/Schließen, Stale-Close nur in Event-Time) und `rebuild_window`.
+  - Der Test `test_split_run_with_rebuilt_state_matches_continuous_run` prüft für jede Schnittstelle einer Serie: Ein geteilter Lauf mit aus der „DB“ rekonstruiertem Zustand liefert exakt dieselben Aktionen wie ein durchgehender Lauf.
+- **Migration** `7c1e5a9d2b40`: `telemetry_data.analyzed_at` und ein partieller Index `(turbine_id, timestamp) WHERE analyzed_at IS NULL`.
+- **Adapter** (`app/tasks/analysis.py`, `app/repositories/analysis.py`): ein Lauf pro Turbine in *einer* Transaktion.
+  - Ablauf: `pg_advisory_xact_lock(hashtextextended('windmon.analysis.<id>'))` → Zustand aus der DB → alle `analyzed_at IS NULL` in Event-Time-Reihenfolge → `deviation_pct`, Events, `analyzed_at` → Commit.
+  - Max. 1.000 Bins je Lauf, danach sofortiger Neu-Anstoß.
+  - `diagnose_event` als Stub auf der Queue `windmon.analysis`.
+- **Integrationstests (7):**
+  - 20 % Unterleistung: genau 1 Event, `medium`, wird fortgeschrieben und bei Erholung geschlossen (`end_time` = Ende des letzten Bins).
+  - `deviation_pct` nur für gültige und bewertbare Bins.
+  - Zweiter Lauf ändert nichts.
+  - Sechs Läufe zu je 3 Bins ergeben dasselbe wie ein Lauf.
+  - Absturz mitten im Lauf: kompletter Rollback, danach korrekt.
+  - Stale-Close nach 24 h Event-Time.
+- `scripts/check.sh` grün: Backend 237 Tests, Simulator 24 Tests.
+- **Prüfung 1, Falschalarm-Test** (Stack, 8 Tage, 4 gesunde Turbinen): **0 Events.**
+  - 4.612 Bins, davon 4.101 gültig und 3.851 bewertbar; 250 gültige sind nicht bewertbar, weil P_soll < 5 %.
+  - `deviation_pct` über alle bewertbaren Bins: Mittel −0,73 %, Standardabweichung 1,51 %, Min −18,7 %, Max +3,7 %, 99,9-Perzentil +3,3 %.
+  - **Größtes Fenster-Mittel: +2,34 %** (Schwelle 12 %).
+  - Systematik nach Windklasse, Ursache C1 (P_soll aus dem *mittleren* Wind, Jensen-Effekt): Im konvexen Bereich 4–8 m/s liegt die Ist-Leistung über dem Soll (Mittel −2,6 % bei 4 m/s, bis −18,7 %). Im konkaven Knick bei 9–12 m/s liegt sie leicht darunter (Mittel bis +0,7 %, Max +3,7 %).
+  - Der steile Bereich um 4 m/s erzeugt also *Mehr*leistung, keine Fehlalarme. Die Beobachtung zu `MIN_EXPECTED_POWER_PCT` bleibt bestehen; eine Änderung ist nicht nötig.
+- **Prüfung 2, Positiv-Test:** Integrationstest siehe oben. Im Stack wurde zusätzlich synthetische Unterleistung aufgeprägt (T2 −20 % über 6 h, T3 −30 % über 3 h). Ergebnis: genau 2 Events (T2 20,5 % `medium`, T3 30,1 % `medium`), beide nach Erholung geschlossen.
+- **Prüfung 3, Kill-Test:** Eine Tabellensperre ließ die Analyse-Transaktionen von T2/T3 *mitten im Lauf* am Event-Insert warten (2 blockierte Transaktionen, 2.459 Bins offen). Dann SIGKILL auf den Worker, Sperre lösen, Neustart.
+  - Ergebnis: Events und alle `deviation_pct` sind MD5-identisch zur Referenz ohne Kill.
+  - 2 Events, keine Duplikate, kein offenes Event, 0 Bins ohne `analyzed_at`.
+  - Ein erster Versuch per Log-Beobachtung kam zu spät, weil die Analyse aller 4.612 Bins weniger als 1 s dauert.
+- **Prüfung 4, Idempotenz im Stack:** 8 zusätzliche `analyze_turbine`-Läufe; Events, Event-IDs, `deviation_pct` und `analyzed_at` sind unverändert (MD5).
+- Hinweis: Die Stack-DB enthält seit dem Kill-Test die synthetisch veränderten T2/T3-Bins und 2 Events. Vor M6 also `docker compose down -v`.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
@@ -198,6 +235,12 @@
 - **B11:** R3 nutzt den Temperatur-Mittelwert im Diagnose-Fenster. „Leistungsrückgang“ heißt: Das Event existiert, es gibt keine eigene Schwelle.
 - **B12:** R4-Trend = lineare Regression der `deviation_pct` gültiger Bins über 7 Tage, Schwelle 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`). R4 darf als einzige Regel über das Event-Fenster hinausschauen. SPEC §5.3 ist entsprechend angepasst.
 - **B13:** Die Konfidenz-Formel richtet sich danach, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, begrenzt auf [0, 1]; dokumentiert im Code. Fallback = 0,2. Regeln beeinflussen sich nicht gegenseitig.
+
+### M5-Entscheidungen (in SPEC §3/§5.2 eingearbeitet)
+- Event-`start_time` = Beginn des ersten Bins im auslösenden Fenster. Beispiel: Der Einbruch bei T3 −30 % beginnt um 15:10; das Fenster (15:00: 0 %, 15:10: 30 %) hat das Mittel 15 % > 12 %, also ist der Start 15:00. Bei T2 −20 % ist das Fenster-Mittel (0+20)/2 = 10 % kein Auslöser, also ist der Start 15:10.
+- Stale-Close: `end_time` = Ende des letzten bewertbaren Bins. Die Zeit läuft nur über eintreffende Bins (Event-Time).
+- Bei offenem Event wird pro bewertbarem Bin mit vollem Fenster fortgeschrieben (`EventContinued`) und `diagnose_event` angestoßen (B8).
+- Analyse in einer Transaktion je Lauf (max. 1.000 Bins); ein Absturz verwirft den ganzen Lauf.
 
 ### M4-Entscheidungen (in SPEC §5.1 eingearbeitet)
 - Filterpriorität bei mehreren Gründen: storm > low_wind > fault > status; dieselbe Reihenfolge löst Gleichstand beim häufigsten Grund eines Bins auf.
