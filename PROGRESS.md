@@ -11,7 +11,7 @@
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | ✅ erledigt |
 | M5 | Power-Curve-Analyzer, Events | ✅ erledigt |
 | M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | ✅ erledigt; M6b Böen 15 % und Laufzeit; M6c Zusammenführungsregel |
-| M7 | Backend-API, Dashboard, Nginx-Gateway | offen |
+| M7 | Backend-API, Dashboard, Nginx-Gateway | ✅ erledigt |
 | M8 | Smoke-Test, README, CI, Aufräumen | offen |
 
 ### M0 – erledigt
@@ -288,6 +288,34 @@
   - Live 5 min stabil, ein neuer Bin analysiert.
 - **Kill-Test Analyse:** Sperre auf `underperformance_event` nachweislich gewährt, 2 Transaktionen mitten im Lauf blockiert, nach dem Kill 0 Events. Danach Neu-Analyse aller Bins: Events und `deviation_pct` MD5-identisch zur Referenz (inkl. `reopen_count`).
 - README angelegt mit Laufzeit-Hinweis (Richtwert, empfohlen 4 CPUs / 6 GB); die vollständige README folgt in M8.
+
+### M7 – erledigt
+- **Lese-API** (`app/api/turbines.py`, `events.py`, `pipeline.py`, Modelle in `app/schemas/api.py`, Queries in `app/repositories/read.py`):
+  - Endpunkte laut §6, Pagination mit Obergrenze, ISO-8601 mit Zeitzone, 404/422.
+  - Ampel und Backfill-Erkennung pure in `app/api/status.py`.
+  - Pipeline-Status per Management-API (httpx), Teilergebnis ohne Broker.
+- **Dashboard** (`dashboard/`, Paket `windmon_dashboard`, Streamlit 1.66, Plotly), Zugriff nur über `api_client.py`:
+  - 4 Seiten mit `st.navigation`, Aktualisierung per `st.fragment(run_every)`, `st.cache_data(ttl)`.
+  - Klartext-Erklärungen und empfohlene Prüfung je Ursache für Servicetechniker.
+  - Hinweis „Event wurde N× kurz unterbrochen“ bei `reopen_count`.
+  - pandas/pyarrow werden im Einstiegsskript vorgeladen. Der erste Aufruf der Events-Seite hing sonst > 10 s beim Laden für `st.dataframe`.
+- **Gateway** (`gateway/nginx.conf`): `/` → dashboard inkl. WebSocket (Upgrade-Header, `proxy_read_timeout 86400s`, `proxy_buffering off`), `/api/` unverändert → backend, `/healthz`.
+- **Compose:**
+  - Nach außen nur 8080 (Gateway), 8501 (Dashboard), 15672 (RabbitMQ-UI). Postgres, AMQP und Backend nur intern.
+  - Das Dashboard bekommt **kein** `env_file`, nur seine eigenen Variablen. Vorher waren `POSTGRES_*` im Container sichtbar; behoben.
+  - Healthchecks mit `start_period: 300s`. Grund: Nach einem großen Image-Build standen die Python-Container ~2 min vor der ersten Logzeile, die Checks wurden mit 60 s *unhealthy* und Compose brach Dashboard/Gateway ab. Dank `start_interval` 1–2 s kostet das keine Zeit; danach war alles nach 13 s bzw. 30 s healthy.
+- **Performance-Fix:** `latest_received_at` kam aus `max(received_at)` mit Seq-Scan über `raw_telemetry`; jetzt `received_at` des neuesten Samples über den Unique-Index. `/turbines` sank von 0,2–1,7 s auf 10 ms (p50).
+- **Tests:**
+  - Backend 320 (+26 API: jeder Endpunkt, Filter, Pagination, leere Ergebnisse, 404/422, Pipeline mit und ohne Management-API; dazu 7 Ampel-/Backfill-Unit-Tests).
+  - Dashboard 21 (api_client mit MockTransport, jede Seite per AppTest mit Daten, leer und bei API-Fehler).
+  - Simulator 33. CI-Job für das Dashboard ergänzt.
+- **Prüfschritte im frischen Stack:**
+  1. curl über :8080 gegen health, docs, turbines (T1 grün, T2/T3 gelb, T4 rot), events (3 Events, T3 `reopen_count` 4), events/{id} (R4 1,00 mit Text), pipeline/status (raw 0, DLQ 5568). 404 und 422 greifen.
+  2. WebSocket über das Gateway: `HTTP/1.1 101 Switching Protocols`. Alle 4 Seiten im eingebauten Browser ohne Fehlermeldung gerendert; Power Curve per Screenshot geprüft (Kurve, Band, gültig blau, gefiltert grau).
+  3. grep: keine sqlalchemy/psycopg/asyncpg/POSTGRES/DATABASE_URL im Dashboard-Code; keine DB-/Broker-Variable im Container; keine DB-Pakete installiert.
+  4. Backend 30 s gestoppt: Übersicht zeigt „Daten derzeit nicht verfügbar … ConnectError“ und erholt sich nach dem Neustart ohne Neuladen.
+  5. Antwortzeiten (20 Aufrufe, voller Datenbestand): power-curve (1.153 Bins, 235 KB) p50 29 ms / p95 47 ms; events p50 13 ms / p95 28 ms; turbines p50 10 ms / p95 22 ms.
+  6. Frischer Stack ohne Daten bzw. mitten im Backfill: Alle 4 Seiten rendern (Backfill-Hinweis, graue Ampeln, „Keine Events“, Teil-Power-Curve); kein Absturz.
 
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.

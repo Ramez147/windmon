@@ -27,3 +27,12 @@ docker compose --profile dev run --rm --build sim-tests sh -c "
   echo '== mypy'; mypy
   echo '== pytest'; pytest --cov --cov-report=term
 "
+
+echo "######## dashboard"
+docker compose --profile dev run --rm --build dash-tests sh -c "
+  set -e
+  echo '== ruff check'; ruff check .
+  echo '== ruff format'; ruff format --check .
+  echo '== mypy'; mypy
+  echo '== pytest'; pytest --cov --cov-report=term
+"

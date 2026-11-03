@@ -21,13 +21,15 @@ docker compose down               # stop (add -v to drop volumes)
 bash scripts/check.sh             # backend + simulator: ruff, format check, mypy, pytest
 bash scripts/check.sh -m "not integration"   # extra args go to backend pytest
 docker compose --profile dev run --rm sim-tests pytest   # simulator tests only
+docker compose --profile dev run --rm dash-tests pytest  # dashboard tests only (AppTest)
+# UI: http://localhost:8080 (gateway), API docs: http://localhost:8080/api/docs
 docker compose logs -f simulator ingestion   # backfill progress / ingestion totals
 docker compose logs -f worker beat           # aggregation runs, analysis stub
 docker compose exec worker celery -A app.tasks.celery_app call windmon.aggregate_closed_bins
 docker compose exec worker celery -A app.tasks.celery_app call windmon.cleanup_raw_telemetry
 docker compose exec worker celery -A app.tasks.celery_app call windmon.analyze_turbine --args='["<turbine-uuid>"]'
 # Fast backfill for experiments: SIM_BACKFILL_DAYS=0.1 in .env, then `docker compose up -d simulator`
-# DLQ / queue counts: http://localhost:15672 (user/pass from .env); API docs: http://localhost:8000/api/docs
+# DLQ / queue counts: http://localhost:15672 (user/pass from .env). Postgres/backend are not exposed: use `docker compose exec postgres psql ...`
 docker compose --profile dev run --rm tests ruff format .            # auto-format
 docker compose --profile dev run --rm tests alembic revision --autogenerate -m "msg"
 docker compose run --rm migrate   # migrate to head + idempotent seed (also runs on `up`)
@@ -42,7 +44,7 @@ Integration tests share one DB per session: assert on deltas or unique keys, not
 ## Architecture (short)
 Simulator → RabbitMQ (`telemetry` → `telemetry.raw`, DLX `telemetry.dlx` → `telemetry.dlq`) → ingestion consumer → `raw_telemetry`.
 Celery beat → aggregate closed 10-min bins (event-time watermark) → `telemetry_data` → analyzer → `underperformance_event` → diagnostics → `diagnostic_log`.
-Dashboard (Streamlit) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Postgres.
+Dashboard (Streamlit, `dashboard/windmon_dashboard`) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Postgres. The dashboard never touches the DB and gets no DB env vars.
 
 ## Layout
 - `backend/app/core` – config (`Settings`, `get_settings()`), logging, `db.py` (engine, retry), `enums.py`

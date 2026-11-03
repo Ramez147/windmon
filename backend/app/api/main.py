@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI
+from sqlalchemy import Engine
 
-from app.api import health, ingest
+from app.api import events, health, ingest, pipeline, turbines
 from app.core.config import Settings, get_settings
 from app.core.db import make_engine, wait_for_database
 from app.core.logging import configure_logging
@@ -28,6 +29,7 @@ class AppState:
     settings: Settings
     registry: TurbineRegistry
     topology: Topology
+    engine: Engine
 
 
 async def _refresh_loop(registry: TurbineRegistry, interval_s: float) -> None:
@@ -61,7 +63,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         connection = await connect_with_retry(settings)
         channel = await connection.channel(publisher_confirms=True)
         topology = await declare_topology(channel, settings)
-        app.state.windmon = AppState(settings=settings, registry=registry, topology=topology)
+        app.state.windmon = AppState(
+            settings=settings, registry=registry, topology=topology, engine=engine
+        )
         refresher = asyncio.create_task(_refresh_loop(registry, settings.registry_refresh_s))
         try:
             yield
@@ -82,4 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(ingest.router, prefix="/api/v1")
+    app.include_router(turbines.router, prefix="/api/v1")
+    app.include_router(events.router, prefix="/api/v1")
+    app.include_router(pipeline.router, prefix="/api/v1")
     return app

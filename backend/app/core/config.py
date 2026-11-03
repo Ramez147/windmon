@@ -93,6 +93,13 @@ class Settings(BaseSettings):
     # Seed: turbines beyond turbines.json are generated as healthy copies of T1
     sim_turbine_count: int = 4
 
+    # Read API (M7)
+    api_max_limit: int = 5000
+    status_stale_min: float = 30.0
+    backfill_lag_s: float = 300.0
+    backfill_recent_s: float = 120.0
+    rabbitmq_management_timeout_s: float = 2.0
+
     # Celery
     celery_worker_concurrency: int = 2
 

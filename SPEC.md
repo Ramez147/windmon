@@ -248,6 +248,16 @@ Mehrere zutreffende Regeln → mehrere `DiagnosticLog`-Einträge.
 
 Das Backend serviert selbst unter `/api/v1/...`; Nginx reicht `/api/` unverändert durch. Docker-Healthcheck auf `/api/v1/health`. OpenAPI-Doku unter `/api/docs`.
 
+Details:
+- Listen mit `limit`/`offset` (Obergrenze `API_MAX_LIMIT`, Default 5000) und `total`.
+- Zeitstempel als ISO-8601 mit Zeitzone; naive Zeitstempel in Parametern → 422.
+- Unbekannte Turbine/Event → 404.
+- `/turbines` liefert je Turbine: Ampel (B15), aktuelle Abweichung (letzter bewertbarer Bin), offenes Event (inkl. `reopen_count`) und `backfill_running`.
+  - Grau = letzter Messwert (Event-Time) älter als `STATUS_STALE_MIN` gegen die Wanduhr. Während des Backfills ist grau daher erwartet.
+  - `backfill_running` = Daten treffen ein, ihre Event-Time liegt aber mehr als `BACKFILL_LAG_S` zurück.
+- `/power-curve` liefert die Referenzkurve und die neuesten Bins des Zeitraums (Default 2000) mit `is_valid`, `filter_reason`, `deviation_pct` und `expected_power_kw`; `truncated` zeigt eine Kürzung an.
+- `/pipeline/status` antwortet auch ohne RabbitMQ-Management mit Teilergebnis (`broker_available=false`) statt mit 500.
+
 ---
 
 ## 7. Simulator
@@ -284,7 +294,7 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 
 ## 8. Dashboard (Streamlit, Port 8501, per Gateway auch unter `/`)
 
-Greift **nur über die Backend-API** zu, nicht direkt auf die Datenbank. Automatische Aktualisierung. Seiten:
+Greift **nur über die Backend-API** zu (`API_BASE_URL`), nicht direkt auf die Datenbank, und bekommt keine Datenbank-Variablen. Automatische Aktualisierung alle `DASHBOARD_REFRESH_S` (Default 15 s), API-Antworten kurz gecacht. Ist die API nicht erreichbar, zeigt jede Seite eine klare Fehlermeldung und erholt sich selbst. Seiten:
 
 1. **Übersicht:** Turbinenkarten mit Ampelstatus, aktuelle Abweichung, offene Events. Ampel:
    - grün = kein offenes Event

@@ -1,6 +1,10 @@
 name: windmon
 
-# Still to come: dashboard, gateway (M7).
+# Healthchecks: generous start_period (300 s) because Python services can take minutes to
+# start on a busy Docker VM (observed after image builds); start_interval probes every
+# 1-2 s, so healthy containers are still detected immediately.
+# Exposed to the host: gateway 8080, dashboard 8501, RabbitMQ management 15672.
+# Postgres, AMQP and the backend are reachable only inside the compose network.
 
 x-backend-build: &backend-build
   context: .
@@ -36,7 +40,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 300s
       start_interval: 1s
 
   backend:
@@ -45,8 +49,6 @@ services:
     command:
       ["uvicorn", "app.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     restart: unless-stopped
-    ports:
-      - "${BACKEND_HOST_PORT:-8000}:8000"
     depends_on: *after-migrate
     healthcheck:
       test:
@@ -57,7 +59,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 300s
       start_interval: 1s
 
   worker:
@@ -77,7 +79,7 @@ services:
       interval: 30s
       timeout: 15s
       retries: 3
-      start_period: 90s
+      start_period: 300s
       start_interval: 2s
 
   # Exactly ONE beat instance: never scale this service (duplicate schedules).
@@ -101,7 +103,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 300s
       start_interval: 1s
 
   simulator:
@@ -124,7 +126,57 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 300s
+      start_interval: 1s
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+      target: runtime
+    image: windmon-dashboard
+    # Deliberately no env_file: the dashboard must not see database credentials
+    environment:
+      API_BASE_URL: http://backend:8000
+      DASHBOARD_REFRESH_S: ${DASHBOARD_REFRESH_S:-15}
+      DASHBOARD_CACHE_TTL_S: ${DASHBOARD_CACHE_TTL_S:-5}
+      DASHBOARD_API_TIMEOUT_S: ${DASHBOARD_API_TIMEOUT_S:-5}
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_HOST_PORT:-8501}:8501"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+      start_interval: 1s
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_HOST_PORT:-8080}:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
       start_interval: 1s
 
   # Dev-only: lint + tests against Postgres and RabbitMQ (bash scripts/check.sh)
@@ -143,6 +195,16 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+
+  dash-tests:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+      target: dev
+    image: windmon-dashboard-dev
+    volumes:
+      - ./dashboard:/app
 
   sim-tests:
     profiles: ["dev"]
@@ -163,8 +225,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set in .env}
-    ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -172,7 +232,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 60s
+      start_period: 300s
       start_interval: 1s
 
   rabbitmq:
@@ -184,7 +244,6 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set in .env}
       RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
     ports:
-      - "${RABBITMQ_HOST_PORT:-5672}:5672"
       - "${RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
     volumes:
       - rabbitmqdata:/var/lib/rabbitmq
