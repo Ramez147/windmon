@@ -189,7 +189,12 @@ services:
     volumes:
       - rabbitmqdata:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      # The CLI must not run before the server has created its Erlang cookie: with
+      # 1 s start probes it would create the cookie as root and the server then
+      # crashes on startup (eacces on .erlang.cookie)
+      test:
+        - CMD-SHELL
+        - test -f /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_connectivity
       interval: 10s
       timeout: 10s
       retries: 12
