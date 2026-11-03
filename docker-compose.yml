@@ -1,11 +1,16 @@
 name: windmon
 
-# Application services (backend, ingestion, worker, beat, simulator, dashboard,
-# gateway) are added in later milestones.
+# Still to come: worker, beat (M4), dashboard, gateway (M7).
 
 x-backend-build: &backend-build
   context: .
   dockerfile: backend/Dockerfile
+
+x-after-migrate: &after-migrate
+  migrate:
+    condition: service_completed_successfully
+  rabbitmq:
+    condition: service_healthy
 
 services:
   migrate:
@@ -20,7 +25,60 @@ services:
       postgres:
         condition: service_healthy
 
-  # Dev-only: lint + tests against Postgres (bash scripts/check.sh)
+  ingestion:
+    image: windmon-backend
+    env_file: .env
+    command: ["python", "-m", "app.ingestion.consumer"]
+    restart: unless-stopped
+    depends_on: *after-migrate
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.core.heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  backend:
+    image: windmon-backend
+    env_file: .env
+    command:
+      ["uvicorn", "app.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_HOST_PORT:-8000}:8000"
+    depends_on: *after-migrate
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+      target: runtime
+    image: windmon-simulator
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      ingestion:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "windsim.main", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Dev-only: lint + tests against Postgres and RabbitMQ (bash scripts/check.sh)
   tests:
     profiles: ["dev"]
     build:
@@ -34,6 +92,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  sim-tests:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+      target: dev
+    image: windmon-simulator-dev
+    env_file: .env
+    volumes:
+      - ./simulator:/app
+      - ./db/seed:/seed:ro
 
   postgres:
     image: postgres:16-alpine

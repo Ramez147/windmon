@@ -105,7 +105,8 @@ def test_all_timestamp_columns_are_timestamptz(conn: Connection) -> None:
 
 
 def test_downgrade_to_base_and_upgrade_again(settings: Settings) -> None:
-    with temporary_database(settings) as url:
+    with temporary_database(settings) as db:
+        url = db.database_url
         config = alembic_config(url)
         command.upgrade(config, "head")
         command.downgrade(config, "base")
@@ -157,20 +158,23 @@ def test_raw_telemetry_is_unique_per_turbine_and_timestamp(conn: Connection) -> 
 
 
 def test_raw_telemetry_on_conflict_do_nothing_is_idempotent(conn: Connection) -> None:
+    # Other test modules (ingestion) leave committed rows in the session DB: compare deltas
+    before = count(conn, RawTelemetry)
     stmt = (
         pg_insert(RawTelemetry).values(sample()).on_conflict_do_nothing().returning(RawTelemetry.id)
     )
 
     assert len(conn.execute(stmt).all()) == 1
     assert len(conn.execute(stmt).all()) == 0
-    assert count(conn, RawTelemetry) == 1
+    assert count(conn, RawTelemetry) == before + 1
 
 
 def test_raw_telemetry_same_timestamp_other_turbine_is_allowed(conn: Connection) -> None:
+    before = count(conn, RawTelemetry)
     insert_row(conn, RawTelemetry, sample())
     insert_row(conn, RawTelemetry, sample(turbine_id=uuid.UUID(int=T1.int + 1)))
 
-    assert count(conn, RawTelemetry) == 2
+    assert count(conn, RawTelemetry) == before + 2
 
 
 def test_telemetry_data_is_unique_per_turbine_and_timestamp(conn: Connection) -> None:

@@ -18,8 +18,12 @@ cp .env.example .env              # once
 docker compose up -d --build --wait   # start stack, wait for healthchecks
 docker compose ps                 # health status
 docker compose down               # stop (add -v to drop volumes)
-bash scripts/check.sh             # ruff + ruff format --check + mypy + pytest (unit + integration)
-bash scripts/check.sh -m "not integration"   # extra args go to pytest
+bash scripts/check.sh             # backend + simulator: ruff, format check, mypy, pytest
+bash scripts/check.sh -m "not integration"   # extra args go to backend pytest
+docker compose --profile dev run --rm sim-tests pytest   # simulator tests only
+docker compose logs -f simulator ingestion   # backfill progress / ingestion totals
+# Fast backfill for experiments: SIM_BACKFILL_DAYS=0.1 in .env, then `docker compose up -d simulator`
+# DLQ / queue counts: http://localhost:15672 (user/pass from .env); API docs: http://localhost:8000/api/docs
 docker compose --profile dev run --rm tests ruff format .            # auto-format
 docker compose --profile dev run --rm tests alembic revision --autogenerate -m "msg"
 docker compose run --rm migrate   # migrate to head + idempotent seed (also runs on `up`)
@@ -27,7 +31,9 @@ docker compose run --rm migrate   # migrate to head + idempotent seed (also runs
 Local Python on this machine is 3.11/3.14, so checks run in the compose service `tests`
 (profile `dev`, image `windmon-backend-dev`, `./backend` bind-mounted, Postgres started automatically).
 In Git Bash prefix docker commands that pass container paths with `MSYS_NO_PATHCONV=1`.
-Integration tests create and drop a throwaway database `<POSTGRES_DB>_test_<hex>` per session.
+Integration tests create and drop a throwaway database `<POSTGRES_DB>_test_<hex>` per session;
+messaging tests declare uniquely prefixed exchanges/queues per test (`test-<hex>.*`) and delete them.
+Integration tests share one DB per session: assert on deltas or unique keys, not absolute row counts.
 
 ## Architecture (short)
 Simulator → RabbitMQ (`telemetry` → `telemetry.raw`, DLX `telemetry.dlx` → `telemetry.dlq`) → ingestion consumer → `raw_telemetry`.
@@ -38,12 +44,19 @@ Dashboard (Streamlit) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Post
 - `backend/app/core` – config (`Settings`, `get_settings()`), logging, `db.py` (engine, retry), `enums.py`
 - `backend/app/models` – SQLAlchemy models; enums stored as VARCHAR + CHECK, naming convention in `base.py`
 - `backend/app/seed` – pure seed parser + idempotent loader; `app/migrate.py` = `migrate` service entrypoint
-- `backend/app/{schemas,models,repositories,ingestion,preprocessing,analysis,diagnostics,tasks,api}` – see SPEC §2
+- `backend/app/schemas/telemetry.py` – pure validator; context = turbine registry + clock + limits
+- `backend/app/ingestion` – `topology.py`, `batch.py` (pure classify), `consumer.py` (`BatchHandler`: insert → DLQ → ack; transient DB error → nack requeue + backoff), `registry.py` (cache)
+- `backend/app/api` – FastAPI app factory (`main.py`), `POST /api/v1/ingest/telemetry`, health
+- `backend/app/core/heartbeat.py` – file heartbeat for healthchecks of non-HTTP services
+- `simulator/windsim` – `clock.py` (one time base: backfill → live), `model.py` (healthy physics), `malformed.py`, `publisher.py` (confirms). Topology must match `backend/app/ingestion/topology.py`.
+- `backend/app/{preprocessing,analysis,diagnostics,tasks}` – later milestones, see SPEC §2
 - `backend/Dockerfile` – build context is the **repo root**; targets `dev` and `runtime`
 - `db/seed` – turbines + generic (simulated) 2 MW power curve
 - `scripts/` – `check.sh`, later `smoke_test.sh`
 
 ## Conventions
-- Python 3.12, ruff (line length 100), mypy strict over `app` and `tests`.
+- Python 3.12, ruff (line length 100), mypy strict over `app` and `tests` (simulator: non-strict, typed defs).
+- Async code (consumer, API, simulator) uses aio-pika; blocking DB calls go through `asyncio.to_thread`.
+- Performance: 8-day backfill ≈ 277k messages; measure before optimizing (see PROGRESS M3 numbers).
 - Timestamps are always tz-aware UTC (`TIMESTAMPTZ`), UUID primary keys.
 - Files use LF line endings (`.gitattributes`).

@@ -39,6 +39,21 @@ class Settings(BaseSettings):
     amqp_queue: str = "telemetry.raw"
     amqp_dlx: str = "telemetry.dlx"
     amqp_dlq: str = "telemetry.dlq"
+    # Routing key from the telemetry exchange to the raw queue
+    amqp_routing_key: str = "telemetry.raw"
+    amqp_connect_max_attempts: int = 20
+    amqp_connect_initial_backoff_s: float = 1.0
+    amqp_connect_max_backoff_s: float = 10.0
+
+    # Ingestion consumer: batch inserts, prefetch and retry on transient DB errors
+    ingest_batch_size: int = 500
+    ingest_batch_max_wait_s: float = 0.5
+    ingest_prefetch: int = 1000
+    ingest_retry_initial_backoff_s: float = 1.0
+    ingest_retry_max_backoff_s: float = 15.0
+    registry_refresh_s: float = 60.0
+    heartbeat_file: Path = Path("/tmp/windmon-heartbeat")
+    heartbeat_max_age_s: float = 30.0
 
     # Plausibility bounds for incoming telemetry, inclusive (SPEC §4)
     validation_wind_speed_min_ms: float = 0.0

@@ -7,7 +7,7 @@
 | M0 | Repo-Gerüst, Compose (Postgres + RabbitMQ + Healthchecks), `.env.example`, CI-Skelett | ✅ erledigt |
 | M1 | Datenmodell, Alembic, Seed, `migrate`-Service | ✅ erledigt |
 | M2 | Pydantic-Validierung (TDD) | ✅ erledigt |
-| M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | offen |
+| M3 | Ingestion, DLQ, `POST /ingest`, Simulator (Basis inkl. Backfill) | ✅ erledigt |
 | M4 | Preprocessing/Schutzfilter, Celery Beat/Worker | offen |
 | M5 | Power-Curve-Analyzer, Events | offen |
 | M6 | Diagnostic Engine, Simulator-Szenarien T1–T4 | offen |
@@ -56,8 +56,46 @@
 - Für Zeitstempel in der Vergangenheit gibt es keine Untergrenze (Backfill über 8 Tage).
 - Prüfung: 75 Validator-Tests, darunter alle Fälle aus SPEC §10 sowie NaN/±Infinity/1e400 als JSON-Token pro Feld, naive Zeitzone, 5-Min-Grenze, 1,2-×-Grenze, unbekannte Felder und Zeitdauer < 200 ms. `scripts/check.sh` grün: 128 Tests, `schemas/telemetry.py` 100 % Coverage. `docker compose up --build` grün.
 
+### M3 – erledigt
+- **Topologie** (`app/ingestion/topology.py`, identisch in `simulator/windsim/publisher.py`): `telemetry` (direct) → `telemetry.raw` (durable, `x-dead-letter-exchange=telemetry.dlx`); `telemetry.dlx` (fanout) → `telemetry.dlq`. Routing-Key `telemetry.raw`. Alle Nachrichten persistent; Publisher Confirms und `mandatory=True`.
+- **Consumer** (`python -m app.ingestion.consumer`), Ablauf pro Batch (500 Nachrichten oder 0,5 s, Prefetch 1000):
+  1. reine Klassifizierung (`batch.py`)
+  2. `executemany`-Insert mit `ON CONFLICT DO NOTHING` in einer Transaktion
+  3. ungültige Nachrichten selbst an die DLX, Header `x-error-reason` und `x-error-source`
+  4. `ack(multiple=True)`
+- **Fehlerfälle im Consumer:**
+  - DB nicht erreichbar: `nack(requeue=True)` für den Batch, dann exponentieller Backoff von 1 bis 15 s. Nichts geht in die DLQ. Weil der Insert vor dem Dead-Lettering läuft, entstehen nach einem Requeue keine doppelten DLQ-Einträge.
+  - Nicht-transienter DB-Fehler: Einzelzeilen-Fallback, nur die betroffene Zeile geht in die DLQ.
+  - Turbinen-Registry: Cache mit Refresh alle 60 s. Schlägt der Refresh fehl, bleibt der letzte Stand erhalten.
+  - Healthcheck über eine Heartbeat-Datei.
+- **API** (`uvicorn --factory app.api.main:create_app`, Port 8000):
+  - `POST /api/v1/ingest/telemetry`: gültig → 202 und Publish in dieselbe Queue; ungültig → 422 mit Fehlerliste und in die DLQ (`x-error-source=api`); Broker weg → 503.
+  - `GET /api/v1/health`. OpenAPI unter `/api/docs`.
+- **Simulator** (`simulator/`, Paket `windsim`):
+  - Ein Zeitgeber für Backfill und Live (`clock.py`). Der Backfill startet ab `now − SIM_BACKFILL_DAYS` auf dem 10-s-Raster, danach läuft der Simulator in Echtzeit.
+  - Gesundes, deterministisches Windmodell (Ornstein-Uhlenbeck-Prozess plus Tagesgang plus Abweichung je Turbine). Sturm-Hysterese ist bereits enthalten.
+  - Malformed-Nachrichten kommen zusätzlich zu den regulären Samples (eigener Zufallsgenerator), damit der gültige Datenstrom vollständig bleibt.
+- **Messwerte (Stack, frisches Volume, 8 Tage, 4 Turbinen):**
+  - Lauf 1, mit Multi-Row-Insert und ohne Ausfall: Backfill in 138 s veröffentlicht, Queue nach 4:13 min leer.
+  - Messung: Der Insert kostete 149 ms pro 500 Zeilen, mit `executemany` sind es 73 ms. Umgestellt.
+  - Lauf 2, mit `executemany` und Kill-Test: Backfill in 116 s veröffentlicht, Queue nach **3:32 min** leer, trotz 30 s DB-Ausfall.
+- **Kill-Test:** Postgres wurde mitten im Backfill 30 s gestoppt.
+  - Consumer: 5 Requeue-Ereignisse mit Backoff 1, 2, 4, … s.
+  - Ergebnis: je Turbine 69.144 Zeilen, das entspricht exakt dem lückenlosen 10-s-Raster. Insgesamt 276.576 Zeilen, ebenso viele wie eingefügt.
+  - DLQ: 5.565 Nachrichten, das entspricht exakt der Zahl der Malformed-Nachrichten. Alle haben einen der drei Malformed-Gründe (1.793 negativer Wind, 1.876 fehlender Timestamp, 1.896 unbekannte Turbine); keine gültige Nachricht ist in der DLQ.
+- POST gegen den Stack: gültig → 202 und gespeichert; ungültig → 422 mit beiden Fehlern und in der DLQ.
+- `scripts/check.sh` grün: Backend 149 Tests (93 %), Simulator 21 Tests.
+  - Integrationstests gegen echtes RabbitMQ und Postgres, jeweils mit eigenen Queues pro Test: gültig, ungültig mit Grund in der DLQ, Nicht-JSON, Duplikat im selben und in einem späteren Batch, POST 202/422, Health/OpenAPI.
+  - Unit-Tests: Batch-Klassifizierung sowie ack/nack/Backoff/DLQ-Verhalten mit Fakes.
+- CI: RabbitMQ-Service-Container für das Backend, eigener Simulator-Job.
+
 ## Offen / später zu klären
-- `SIM_TIME_FACTOR` für den Backfill: in M3 so kalibrieren, dass 8 Tage × 4 Turbinen (~277k Samples bei 10 s) die Demo nicht über 5 Min hinaus verzögern.
+- **Laufzeit-Budget (§11, ≤ 5 Min):** Ingestion allein braucht ~3:30 min für 8 Tage. M4 (Aggregation) kommt hinzu. Falls es knapp wird: mehrere Consumer-Instanzen, größere Batches oder eine Pipeline, die klassifiziert, während der vorige Batch eingefügt wird.
+- **Neustart des Simulators** wiederholt den Backfill ab `now − 8 Tage`. Bereits vorhandene Zeitstempel werden per `ON CONFLICT` ignoriert; der Werteverlauf ist aber an den neuen Startpunkt gebunden.
+- `SIM_TURBINE_COUNT > 4` bricht derzeit mit Fehler ab, weil nur T1–T4 geseedet sind. Gesunde Turbinen T5+ (SPEC §7) brauchen Seed-Einträge (M6).
+- **Simulator-Physik (Demo-Annahmen, bitte prüfen):** Windmittel 8 m/s, Streuung 2,5 m/s, Korrelationszeit 2 h, Tagesgang ±1,5 m/s mit Maximum 14 Uhr UTC, Abweichung je Turbine 0,5 m/s, Leistungsrauschen 2 %, Pitch oberhalb Nennwind 2°/(m/s), Yaw-Rauschen 2°, Generatortemperatur 35 °C + 30 °C × Auslastung.
+- **M4-Hinweis:** Während eines DB-Ausfalls wird nichts eingefügt, die Watermark steht also still. Nach dem Ausfall kommen die Daten in Reihenfolge an; spät eintreffende Samples (C2) sind dadurch nicht zu erwarten.
+- OpenAPI für `POST /ingest` beschreibt den Body nur textuell, weil er roh validiert wird. Ein Schema folgt in M7.
 - Anzahl der Böen pro Tag („mehrmals täglich“): Wert in M6 festlegen und hier eintragen.
 - T4: Modell für den Leistungsverlust durch ~8° Pitch-Fehlstellung (M6), als Demo-Annahme dokumentieren.
 - Dashboard-Refresh-Intervall (M7).
@@ -111,6 +149,12 @@
 - **B11:** R3 nutzt den Temperatur-Mittelwert im Diagnose-Fenster. „Leistungsrückgang“ heißt: Das Event existiert, es gibt keine eigene Schwelle.
 - **B12:** R4-Trend = lineare Regression der `deviation_pct` gültiger Bins über 7 Tage, Schwelle 0,5 %/Tag (`DIAG_SOILING_TREND_PCT_PER_DAY`). R4 darf als einzige Regel über das Event-Fenster hinausschauen. SPEC §5.3 ist entsprechend angepasst.
 - **B13:** Die Konfidenz-Formel richtet sich danach, wie deutlich die Schwelle überschritten wird und wie viele Bins die Regel stützen, begrenzt auf [0, 1]; dokumentiert im Code. Fallback = 0,2. Regeln beeinflussen sich nicht gegenseitig.
+
+### M3-Entscheidungen
+- `SIM_TIME_FACTOR` = Tempolimit nur für den Backfill in simulierten Sekunden pro Echtzeit-Sekunde; **Default 0 = so schnell wie möglich**. Eine Drosselung ist dank Publisher Confirms und persistenter Queue nicht nötig.
+- `SIM_BACKFILL_DAYS` akzeptiert Kommazahlen, z. B. 0,1 für schnelle Tests.
+- Malformed-Nachrichten kommen *zusätzlich* zu den regulären Samples. Gültige Daten bleiben so lückenlos (wichtig für die 70-%-Regel und den Kill-Test).
+- Nach M2 freigegeben: Für Zeitstempel in der Vergangenheit gibt es keine Untergrenze; bei unbekannter Turbine wird die Leistung nur gegen die Untergrenze geprüft.
 
 ### Spec-Auslegungen (freigegeben nach M1, in SPEC.md enthalten)
 1. „Tag n“ = n-ter 24-h-Abschnitt ab Backfill-Start.

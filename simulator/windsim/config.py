@@ -1,0 +1,61 @@
+"""Simulator settings. All model parameters are demo assumptions (simulated data only)."""
+
+from pathlib import Path
+from urllib.parse import quote
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class SimSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+
+    log_level: str = "INFO"
+    seed_dir: Path = Path("/seed")
+    heartbeat_file: Path = Path("/tmp/windmon-heartbeat")
+
+    rabbitmq_user: str
+    rabbitmq_password: str
+    rabbitmq_vhost: str = "/"
+    rabbitmq_host: str = "rabbitmq"
+    rabbitmq_port: int = 5672
+    amqp_exchange: str = "telemetry"
+    amqp_queue: str = "telemetry.raw"
+    amqp_dlx: str = "telemetry.dlx"
+    amqp_dlq: str = "telemetry.dlq"
+    amqp_routing_key: str = "telemetry.raw"
+    amqp_connect_max_attempts: int = 20
+
+    # Time model (SPEC §7)
+    sim_seed: int = 42
+    sim_turbine_count: int = Field(default=4, ge=1)
+    sim_sample_interval_s: float = Field(default=10.0, gt=0)
+    sim_backfill_days: float = Field(default=8.0, ge=0)
+    # Backfill speed limit in simulated seconds per real second; 0 = as fast as possible
+    sim_time_factor: float = Field(default=0.0, ge=0)
+    sim_publish_batch: int = Field(default=500, ge=1)
+    sim_malformed_rate: float = Field(default=0.02, ge=0, le=1)
+
+    # Healthy turbine physics (demo assumptions)
+    sim_restart_wind_ms: float = 20.0
+    sim_wind_mean_ms: float = 8.0
+    sim_wind_std_ms: float = 2.5
+    sim_wind_correlation_time_s: float = Field(default=7200.0, gt=0)
+    sim_wind_diurnal_amplitude_ms: float = 1.5
+    sim_wind_diurnal_peak_hour_utc: float = 14.0
+    sim_wind_turbine_std_ms: float = 0.5
+    sim_power_noise_pct: float = 2.0
+    sim_pitch_noise_std_deg: float = 0.3
+    sim_pitch_deg_per_ms_above_rated: float = 2.0
+    sim_yaw_noise_std_deg: float = 2.0
+    sim_gen_temp_ambient_c: float = 35.0
+    sim_gen_temp_load_rise_c: float = 30.0
+    sim_gen_temp_noise_std_c: float = 1.0
+
+    @property
+    def amqp_url(self) -> str:
+        return (
+            f"amqp://{quote(self.rabbitmq_user, safe='')}:"
+            f"{quote(self.rabbitmq_password, safe='')}@"
+            f"{self.rabbitmq_host}:{self.rabbitmq_port}/{quote(self.rabbitmq_vhost, safe='')}"
+        )
