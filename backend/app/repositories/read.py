@@ -173,6 +173,9 @@ def telemetry(
             TelemetryData.is_valid,
             TelemetryData.filter_reason,
             TelemetryData.deviation_pct,
+            TelemetryData.wind_direction_deg,
+            TelemetryData.rotor_speed_rpm,
+            TelemetryData.ambient_temp_c,
         )
         .where(*conditions)
         .order_by(TelemetryData.timestamp)
@@ -217,4 +220,21 @@ def pipeline_turbines(connection: Connection) -> Sequence[Row[Any]]:
             .label("latest_bin_at"),
             _newest_sample_received().label("latest_received_at"),
         ).order_by(Turbine.name)
+    ).all()
+
+
+def park_bins(connection: Connection, start: datetime, end: datetime) -> Sequence[Row[Any]]:
+    """All turbines' bins in [start, end), for the daily park statistics (M10)."""
+    return connection.execute(
+        select(
+            TelemetryData.turbine_id,
+            TelemetryData.timestamp,
+            TelemetryData.wind_speed_ms,
+            TelemetryData.active_power_kw,
+            TelemetryData.status_flag,
+            TelemetryData.is_valid,
+            TelemetryData.deviation_pct,
+        )
+        .where(TelemetryData.timestamp >= start, TelemetryData.timestamp < end)
+        .order_by(TelemetryData.turbine_id, TelemetryData.timestamp)
     ).all()

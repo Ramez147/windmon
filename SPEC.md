@@ -118,12 +118,14 @@ Turbinen entstehen auf zwei Wegen: über den Seed (`db/seed/turbines.json`, fest
 **Seed:** generische, **simulierte** 2-MW-Kennlinie (Cut-in 3 m/s, Nennwind 12 m/s, 2000 kW, Stützpunkte in 1-m/s-Schritten), für alle Turbinen gleich. Sie ist keine Herstellerkurve und wird in Seed-Datei und README als „generisch/simuliert" gekennzeichnet.
 
 ### RawTelemetry (technische Zwischentabelle)
-Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine_id` (FK), `timestamp`, `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (`RAW_RETENTION_DAYS`, Default **14 Tage**, Cleanup-Task).
+Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine_id` (FK), `timestamp`, `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (die drei letzten nullable, M10), `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (`RAW_RETENTION_DAYS`, Default **14 Tage**, Cleanup-Task).
 
 ### TelemetryData (10-Minuten-Bins)
-`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable), `analyzed_at` (TIMESTAMPTZ, nullable; gesetzt, sobald die Power-Curve-Analyse den Bin verarbeitet hat). Unique (turbine_id, timestamp).
+`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (nullable, M10), `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable), `analyzed_at` (TIMESTAMPTZ, nullable; gesetzt, sobald die Power-Curve-Analyse den Bin verarbeitet hat). Unique (turbine_id, timestamp).
 
 **Alle** Bins werden gespeichert, auch gefilterte (`is_valid = false`, `filter_reason` gesetzt). Es gilt: `is_valid = true` ⇔ `filter_reason IS NULL`. `deviation_pct` ist nur bei gültigen, bewertbaren Bins gesetzt (siehe §5.2).
+
+**Zusätzliche SCADA-Größen (M10):** `wind_direction_deg` (Windrichtung, aus der Wind kommt, 0° = Nord, im Uhrzeigersinn), `rotor_speed_rpm` (Rotordrehzahl), `ambient_temp_c` (Außentemperatur). Sie sind optional, damit bestehende Datenquellen gültig bleiben; im Bin ist ein Wert `NULL`, wenn kein Sample des Bins ihn liefert. Sie fließen **nicht** in Filter, Analyse oder Diagnose ein, sondern dienen der Darstellung.
 
 > Hinweis: Die Anforderung „Yaw-Error > 8°" ist ohne Yaw-Messwert nicht umsetzbar – deshalb die Spalte `yaw_error_deg` (Abweichung Gondelrichtung zu Windrichtung).
 
@@ -142,7 +144,7 @@ Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine
 ## 4. Nachrichtenformat, Messaging, Validierung
 
 **Payload (JSON):**
-`turbine_id` (UUID), `timestamp` (ISO-8601, **mit Zeitzone**), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`.
+`turbine_id` (UUID), `timestamp` (ISO-8601, **mit Zeitzone**), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`; optional (M10) `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (fehlend oder `null` erlaubt).
 
 **Pydantic-Regeln (streng, `extra="forbid"`):**
 
@@ -153,6 +155,9 @@ Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine
 | `pitch_angle_deg` | −5 … 95 |
 | `generator_temp_c` | −40 … 200 |
 | `yaw_error_deg` | −180 … 180 |
+| `wind_direction_deg` | 0 … < 360 (M10) |
+| `rotor_speed_rpm` | 0 … `VALIDATION_ROTOR_SPEED_MAX_RPM` (Default 30, M10) |
+| `ambient_temp_c` | `VALIDATION_AMBIENT_TEMP_MIN_C` … `VALIDATION_AMBIENT_TEMP_MAX_C` (Default −40 … 50, M10) |
 | `status_flag` | `OPERATING`, `STOPPED`, `MAINTENANCE`, `CURTAILED`, `FAULT` |
 | `timestamp` | Pflicht, tz-aware, höchstens 5 Min in der Zukunft **gegenüber der Wanduhr** |
 | `turbine_id` | muss in `Turbine` existieren, sonst ungültig |
@@ -193,6 +198,7 @@ Treffen mehrere Gründe auf ein Sample zu, gilt die Reihenfolge `storm` > `low_w
 - `filter_reason` eines ungültigen Bins: der häufigste Filtergrund. Gleichstand wird über die Reihenfolge oben aufgelöst. Lagen schon vor dem Filtern zu wenige Samples vor, gilt `insufficient_samples`.
 - Mittelwerte und `sample_count`: bei gültigen Bins über die nicht gefilterten Samples, bei ungültigen über alle Rohsamples des Bins, damit gefilterte Phasen darstellbar bleiben.
 - `status_flag` = häufigster Wert, über dieselbe Sample-Menge.
+- M10-Größen über dieselbe Sample-Menge, aber nur über Samples, die den Wert liefern (sonst `NULL`). `wind_direction_deg` als **Kreismittel** (atan2 der mittleren Sinus- und Kosinusanteile, 0 … < 360), damit 350° und 10° zu 0° statt 180° werden.
 - Ein Bin ganz ohne Rohsamples erzeugt keine Zeile.
 - `deviation_pct` bleibt bis zur Analyse (§5.2) NULL.
 
@@ -258,6 +264,16 @@ Turbinen anlegen (M9):
 - `GET /turbines/{id}` liefert dieselben Stammdaten und die Kennlinie (u. a. für den Simulator und als Vorlage im Dashboard).
 - Ingestion und `POST /ingest/telemetry` akzeptieren Messwerte der neuen Turbine nach dem nächsten Registry-Refresh (`REGISTRY_REFRESH_S`).
 
+Erweiterungen M10:
+- `/turbines/{id}/telemetry` liefert zusätzlich `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (nullable).
+- `GET /park/daily?from&to` liefert je Turbine und **UTC-Tag** (pure Funktion, §5.2-Kennlinie):
+  - `bins`, `operating_bins` (`status_flag = OPERATING`), `valid_bins`
+  - `availability_pct` = `operating_bins / bins × 100`
+  - `energy_kwh` = Σ Bin-Leistung × Bin-Dauer über alle Bins
+  - `expected_kwh` und `actual_valid_kwh` = Σ Soll- bzw. Ist-Leistung × Bin-Dauer über die **gültigen** Bins; `lost_kwh` = `expected_kwh − actual_valid_kwh`
+  - `mean_deviation_pct` = Mittel der gesetzten `deviation_pct` (sonst `null`)
+  - Default-Zeitraum: die letzten `PARK_DAILY_DEFAULT_DAYS` (Default 8) Tage; Zeitraum höchstens `PARK_DAILY_MAX_DAYS` (Default 31) Tage, sonst 422.
+
 Das Backend serviert selbst unter `/api/v1/...`; Nginx reicht `/api/` unverändert durch. Docker-Healthcheck auf `/api/v1/health`. OpenAPI-Doku unter `/api/docs`.
 
 Details:
@@ -306,6 +322,11 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 - Ist das Backend nicht erreichbar, arbeitet der Simulator mit den bekannten Turbinen weiter und versucht es beim nächsten Intervall erneut.
 - Der Windverlauf neu übernommener Turbinen nutzt denselben Park-Wind; die Zufallsfolge der Seed-Turbinen verschiebt sich dadurch ab diesem Zeitpunkt (Determinismus gilt für einen Lauf ohne Laufzeit-Änderungen).
 
+**Zusätzliche Größen (M10, Demo-Annahmen, eigener Zufallsstrom `SIM_SEED + 3`, damit Wind, Leistung und Szenarien unverändert bleiben):**
+- Windrichtung: parkweiter, korrelierter Verlauf um `SIM_WIND_DIRECTION_MEAN_DEG` (Default 240°, Südwest) mit Streuung `SIM_WIND_DIRECTION_STD_DEG` (30°) und derselben Korrelationszeit wie der Wind, je Turbine ± `SIM_WIND_DIRECTION_TURBINE_STD_DEG` (3°).
+- Rotordrehzahl: 0 bei `STOPPED`; unter Cut-in Trudeln bis `SIM_ROTOR_MIN_RPM` (6) × Wind / Cut-in; darüber `SIM_ROTOR_RATED_RPM` (16) × Wind / Nennwind, begrenzt auf [`SIM_ROTOR_MIN_RPM`, `SIM_ROTOR_RATED_RPM`]; Rauschen `SIM_ROTOR_NOISE_STD_RPM` (0,2).
+- Außentemperatur: `SIM_AMBIENT_TEMP_MEAN_C` (10 °C) mit Tagesgang ± `SIM_AMBIENT_TEMP_DIURNAL_C` (4 °C), Maximum `SIM_AMBIENT_TEMP_PEAK_HOUR_UTC` (14 Uhr UTC), Rauschen `SIM_AMBIENT_TEMP_NOISE_STD_C` (0,3 °C), für alle Turbinen gleich.
+
 **Ereignisse (alle Parameter per `.env`):**
 - Sturmphase an Tag 5 ab Stunde 12 (ab Tagesbeginn), Dauer 3 h, Wind 28 m/s (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
 - Böen: 3-Minuten-Leistungseinbrüche um 15 % (`SIM_GUST_DROP_PCT`, Akzeptanzfall „15 % für < 5 Min“ aus §5.2) auf allen Turbinen, im Mittel 4 pro Tag (Zufallsstrom mit eigenem Seed) → dürfen **keinen** Alarm auslösen. 30 % bleibt als Stresstest: auch dann kein Alarm bei gesunden Turbinen (größtes Fenster-Mittel 9,23 %, 2,77 Prozentpunkte unter der Schwelle)
@@ -336,6 +357,8 @@ Seiten:
 3. **Events & Diagnose (`/events`, `/events/{id}`):** Tabelle mit Filtern (Turbine, Schwere, Status). Detail mit Status, Schwere, maximaler Abweichung und Ende; wahrscheinliche Ursachen mit Konfidenz, Messwerte, „Was bedeutet das?“, „Empfohlene Prüfung“ und dem Hinweis, wie oft das Event kurz unterbrochen wurde.
 4. **Pipeline (`/pipeline`):** Datenfluss Simulator → RabbitMQ → Ingestion → Aggregation → Analyse mit Status je Stufe, soweit die API ihn liefert; Queue-Tiefe, DLQ-Anzahl, letzter Empfang und letzter Bin je Turbine. Teilergebnisse der API werden angezeigt.
 5. **Turbinen (`/turbines`, M9):** Tabelle aller Turbinen (Name, Standort, Nennleistung, Ampel) und Formular „Turbine hinzufügen“. Die Kennlinie wird als CSV (`wind_speed_ms,power_kw`) eingegeben und ist mit der Kennlinie einer bestehenden Turbine vorbelegt (Vorlage wählbar). Fehler der API (422, 409) erscheinen als deutsche Meldung am Formular; nach Erfolg erscheint die Turbine ohne Neuladen in der Tabelle und in der Übersicht mit dem Hinweis, dass Daten erst nach dem nächsten Simulator-Abgleich und dem ersten 10-Min-Bin eintreffen.
+6. **Messwerte (`/measurements`, M10):** Turbine und Zeitraum (24 h, 3 Tage, 8 Tage) in der URL. Zeitreihen der 10-Min-Bins mit gemeinsamer Zeitachse und Zoom: Wind und Leistung, Abweichung mit Schwelle `DEVIATION_THRESHOLD_PCT`, Pitch und Rotordrehzahl, Gierfehler, Generator- und Außentemperatur. Gefilterte Bins grau markiert. Dazu eine **Windrose** (12 Sektoren à 30°, Windklassen 0–4, 4–8, 8–12, 12–16, > 16 m/s, Anteil der Bins in %) und eine Tabelle der Kennwerte (Min, Mittel, Max je Größe).
+7. **Park-Vergleich (`/park`, M10):** Daten aus `/park/daily`. Kennzahlen des Zeitraums (Energie, Verfügbarkeit, Ertragsverlust), Balken Ist- gegen Soll-Energie je Turbine, Verfügbarkeit je Turbine, **Heatmap** mittlere Abweichung je Turbine und UTC-Tag (leere Zellen = nicht bewertbar), Linien Tagesenergie je Turbine.
 
 ---
 
@@ -396,6 +419,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M7b | Dashboard von Streamlit auf Next.js umgestellt (Begründung in `ARCHITEKTUR.md`), Backend unverändert | Vier Seiten im Stack, Vitest und Playwright grün, Einstellungen zur Laufzeit belegt |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |
 | M9 | Turbinen zur Laufzeit anlegen: `POST/GET /turbines`, Seite `/turbines`, Simulator übernimmt neue Turbinen | Turbine im Dashboard angelegt, nach Abgleich Messwerte und Bins im Stack, keine DLQ-Einträge für sie |
+| M10 | Neue SCADA-Größen (Windrichtung, Rotordrehzahl, Außentemperatur) in Validierung, Datenmodell, Aggregation, Simulator und API; `/park/daily`; Seiten `/measurements` und `/park` | Neue Größen in Bins und Diagrammen, Szenarien und Events unverändert, alle Prüfungen grün |
 
 ---
 

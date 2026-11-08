@@ -389,6 +389,26 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Gemockte Playwright-Tests für `/turbines` fehlen noch (Vitest deckt Formular, Fehler und Erfolg ab).
 - Bekannt: Eine per API angelegte Turbine namens „T5“ würde später den Seed-Eintrag T5 (`SIM_TURBINE_COUNT=5`) blockieren (Name unique).
 
+### M10 – Weitere SCADA-Größen, Tabs „Messwerte“ und „Park-Vergleich“ – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §4, §5.1, §6, §7, §8 Seiten 6–7, §12):**
+- **Neue optionale Messgrößen:** Windrichtung (0…<360°), Rotordrehzahl (0…`VALIDATION_ROTOR_SPEED_MAX_RPM`) und Außentemperatur (`VALIDATION_AMBIENT_TEMP_MIN_C`…`MAX_C`). Sie werden in Nachricht, Validator, `raw_telemetry` und `telemetry_data` geführt (Migration `4b8e2f1c6a90`). Alte Nachrichten ohne diese Felder bleiben gültig. Die Windrichtung wird im Bin als Kreismittel aggregiert, die anderen Größen als arithmetisches Mittel.
+- **Simulator:** Windrichtung als OU-Prozess um `SIM_WIND_DIRECTION_MEAN_DEG`, mit kleiner Streuung je Turbine. Rotordrehzahl folgt dem Wind und ist 0 bei `STOPPED`. Außentemperatur mit Tagesgang. Eigener Zufallsstrom (`sim_seed + 3`): Wind, Leistung und Szenarien sind bitgleich zu vorher (Test).
+- **API:** `GET /api/v1/park/daily?from&to` liefert Tageswerte je Turbine und UTC-Tag: Bins, Betriebs-Bins, Verfügbarkeit, Energie, Soll- und Ist-Energie der gültigen Bins, Verlust und mittlere Abweichung. Default ist `PARK_DAILY_DEFAULT_DAYS`, maximal `PARK_DAILY_MAX_DAYS`, sonst 422. Die Logik ist rein in `app/analysis/park.py`.
+- **Dashboard:**
+  - `/measurements` („Messwerte“): Turbine und Zeitraum stehen in der URL. Sieben gestapelte Zeitreihen-Panels mit gemeinsamem Zoom und Fadenkreuz, eine Achse je Panel. Gefilterte Bins sind grau, die Abweichung hat eine Schwellenlinie. Dazu eine Windrose (12 Sektoren × 5 Windklassen, mit Tabelle) und eine Kennwert-Tabelle (Min/Mittel/Max).
+  - `/park` („Park-Vergleich“): KPIs, Ist- gegen Soll-Energie je Turbine, Verfügbarkeit, eine Heatmap der mittleren Abweichung je Turbine × Tag (divergierend ±20 %, mit Tabelle), tägliche Energie je Turbine und eine Vergleichstabelle.
+  - Paletten (kategorial, sequenziell, divergierend) sind je Theme mit dem Dataviz-Validator geprüft (`chartColors` in `theme.tsx`).
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 377 Tests, Simulator 47, Dashboard 59 Vitest.
+- Stack: Migration lief und alle Dienste sind healthy. `/park/daily` (8 Tage, 5 Turbinen) antwortet in ~1,5 s. Die Heatmap zeigt die Szenarien: T3 steigt von 1,6 % auf 15 %, T4 liegt ab dem 6./7. Tag bei 13–20 %, T1 und Nord-1 um 0 %.
+- Beide Tabs rendern ohne Konsolenfehler, auch in schmaler Ansicht.
+
+**Hinweis / offen:**
+- Bins, die vor M10 geschlossen wurden, bleiben ohne die neuen Felder: Der Simulator-Neustart liefert die Rohdaten zwar erneut, abgeschlossene Bins werden aber nicht neu aggregiert. Windrose und Rotordrehzahl füllen sich daher erst mit neuen Bins. Für eine volle 8-Tage-Historie: `bash scripts/smoke_test.sh --fresh` oder `docker compose down -v` (löscht auch per API angelegte Turbinen).
+- Gemockte Playwright-Tests für die beiden neuen Tabs fehlen noch (Vitest deckt Hilfsfunktionen und Views ab).
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

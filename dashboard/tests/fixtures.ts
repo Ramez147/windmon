@@ -1,5 +1,15 @@
 // Shared API responses for unit tests and mocked browser tests.
-import type { EventDetail, EventSummary, PipelineStatus, PowerCurve, TelemetryPage, Turbine, TurbineList } from "../src/lib/api";
+import type {
+  EventDetail,
+  EventSummary,
+  ParkDaily,
+  PipelineStatus,
+  PowerCurve,
+  TelemetryBin,
+  TelemetryPage,
+  Turbine,
+  TurbineList,
+} from "../src/lib/api";
 
 export const T1 = "00000000-0000-4000-8000-000000000001";
 export const T2 = "00000000-0000-4000-8000-000000000002";
@@ -89,4 +99,54 @@ export const PIPELINE_NO_BROKER: PipelineStatus = {
   broker_error: "ConnectError: refused",
   queue: { name: "telemetry.raw", messages: null },
   dead_letter_queue: { name: "telemetry.dlq", messages: null },
+};
+
+export const bin = (overrides: Partial<TelemetryBin> = {}): TelemetryBin => ({
+  timestamp: "2026-11-03T11:50:00Z",
+  wind_speed_ms: 8,
+  active_power_kw: 900,
+  pitch_angle_deg: 0,
+  generator_temp_c: 55,
+  yaw_error_deg: 1,
+  status_flag: "OPERATING",
+  sample_count: 60,
+  is_valid: true,
+  filter_reason: null,
+  deviation_pct: 1.5,
+  wind_direction_deg: 240,
+  rotor_speed_rpm: 12,
+  ambient_temp_c: 9,
+  ...overrides,
+});
+
+export const TELEMETRY_EXTRAS: TelemetryPage = {
+  items: [
+    bin({ timestamp: "2026-11-03T11:40:00Z", wind_speed_ms: 6 }),
+    bin({ wind_speed_ms: 14, active_power_kw: 2000, is_valid: false, filter_reason: "storm", deviation_pct: null }),
+  ],
+  total: 2,
+  limit: 2000,
+  offset: 0,
+};
+
+const day = (date: string, energy: number, expected: number, lost: number, deviation: number | null) => ({
+  day: date,
+  bins: 144,
+  operating_bins: 140,
+  valid_bins: 130,
+  availability_pct: (140 / 144) * 100,
+  energy_kwh: energy,
+  expected_kwh: expected,
+  actual_valid_kwh: expected - lost,
+  lost_kwh: lost,
+  mean_deviation_pct: deviation,
+});
+
+export const PARK_DAILY: ParkDaily = {
+  start: "2026-11-02T00:00:00Z",
+  end: "2026-11-04T00:00:00Z",
+  turbines: [
+    { turbine_id: T1, name: "T1", rated_power_kw: 2000, days: [day("2026-11-02", 20000, 19000, 100, 0.5), day("2026-11-03", 22000, 21000, 200, 1)] },
+    { turbine_id: T2, name: "T2", rated_power_kw: 2000, days: [day("2026-11-03", 15000, 20000, 4000, 20)] },
+  ],
 };

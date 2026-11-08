@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
-from app.api import events, health, ingest, pipeline, turbines
+from app.api import events, health, ingest, park, pipeline, turbines
 from app.core.config import Settings, get_settings
 from app.core.db import make_engine, wait_for_database
 from app.core.logging import configure_logging
@@ -89,4 +89,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(turbines.router, prefix="/api/v1")
     app.include_router(events.router, prefix="/api/v1")
     app.include_router(pipeline.router, prefix="/api/v1")
+    app.include_router(park.router, prefix="/api/v1")
     return app

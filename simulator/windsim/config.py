@@ -78,6 +78,18 @@ class SimSettings(BaseSettings):
     # 15 %: the acceptance case "15 % for < 5 min" (SPEC §5.2); 30 % is the stress test
     sim_gust_drop_pct: float = 15.0
 
+    # Additional SCADA quantities (SPEC §7, M10), own random stream sim_seed + 3
+    sim_wind_direction_mean_deg: float = Field(default=240.0, ge=0, lt=360)
+    sim_wind_direction_std_deg: float = Field(default=30.0, ge=0)
+    sim_wind_direction_turbine_std_deg: float = Field(default=3.0, ge=0)
+    sim_rotor_rated_rpm: float = Field(default=16.0, gt=0)
+    sim_rotor_min_rpm: float = Field(default=6.0, ge=0)
+    sim_rotor_noise_std_rpm: float = Field(default=0.2, ge=0)
+    sim_ambient_temp_mean_c: float = 10.0
+    sim_ambient_temp_diurnal_c: float = Field(default=4.0, ge=0)
+    sim_ambient_temp_peak_hour_utc: float = Field(default=14.0, ge=0, lt=24)
+    sim_ambient_temp_noise_std_c: float = Field(default=0.3, ge=0)
+
     @property
     def amqp_url(self) -> str:
         return (

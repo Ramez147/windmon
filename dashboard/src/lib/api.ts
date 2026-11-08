@@ -20,6 +20,8 @@ export type FilterReason = Schemas["FilterReason"];
 export type CurvePoint = Schemas["CurvePoint"];
 export type TurbineCreate = Schemas["TurbineCreate"];
 export type TurbineDetail = Schemas["TurbineDetail"];
+export type TelemetryBin = Schemas["TelemetryBin"];
+export type ParkDaily = Schemas["ParkDaily"];
 
 /** A failed API call with a German message that can be shown to the user. */
 export class ApiError extends Error {

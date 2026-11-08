@@ -46,6 +46,11 @@ export function chartColors(theme: Theme) {
         green: "#4ade80",
         yellow: "#facc15",
         red: "#f87171",
+        // validated (dataviz validator) against the tile surface #1a2330
+        series: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"],
+        windClasses: ["#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6"],
+        diverging: ["#3987e5", "#383835", "#e66767"],
+        neutral: "#6b7a8a",
       }
     : {
         text: "#4d5d6c",
@@ -58,5 +63,10 @@ export function chartColors(theme: Theme) {
         green: "#15803d",
         yellow: "#ca8a04",
         red: "#b91c1c",
+        // validated against #ffffff; series 3-5 below 3:1, so every chart has a table view
+        series: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"],
+        windClasses: ["#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
+        diverging: ["#2a78d6", "#f0efec", "#e34948"],
+        neutral: "#9aa5b1",
       };
 }

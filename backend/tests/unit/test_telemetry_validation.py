@@ -36,6 +36,9 @@ LIMITS = ValidationLimits(
     generator_temp_max_c=200.0,
     yaw_error_min_deg=-180.0,
     yaw_error_max_deg=180.0,
+    rotor_speed_max_rpm=30.0,
+    ambient_temp_min_c=-40.0,
+    ambient_temp_max_c=50.0,
     max_future_skew=timedelta(minutes=5),
 )
 CONTEXT = ValidationContext(
@@ -84,6 +87,9 @@ def test_valid_message_is_parsed() -> None:
         "generator_temp_c": 61.0,
         "yaw_error_deg": -2.5,
         "status_flag": StatusFlag.OPERATING,
+        "wind_direction_deg": None,
+        "rotor_speed_rpm": None,
+        "ambient_temp_c": None,
     }
 
 
@@ -277,7 +283,7 @@ def test_range_bounds_are_inclusive(field: str, low: float, high: float) -> None
 
 
 def test_unknown_field_is_invalid() -> None:
-    assert "rotor_speed_rpm" in reasons_for(payload(rotor_speed_rpm=14.2))
+    assert "nacelle_position_deg" in reasons_for(payload(nacelle_position_deg=14.2))
 
 
 @pytest.mark.parametrize("value", ["8.2", True, None, [8.2]])

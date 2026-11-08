@@ -304,13 +304,14 @@ def test_check_constraint_rejects(
 
 
 def test_filtered_bin_is_accepted(conn: Connection) -> None:
+    before = count(conn, TelemetryData)  # shared session database: assert the delta
     insert_row(
         conn,
         TelemetryData,
         bin_row(is_valid=False, filter_reason="storm", deviation_pct=None, active_power_kw=0.0),
     )
 
-    assert count(conn, TelemetryData) == 1
+    assert count(conn, TelemetryData) == before + 1
 
 
 def test_confidence_must_be_between_zero_and_one(conn: Connection) -> None:

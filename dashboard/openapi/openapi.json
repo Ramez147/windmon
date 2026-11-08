@@ -531,6 +531,78 @@
           }
         }
       }
+    },
+    "/api/v1/park/daily": {
+      "get": {
+        "tags": [
+          "park"
+        ],
+        "summary": "Park Daily",
+        "description": "Je Turbine und UTC-Tag: Energie, Soll-Energie, Verlust, Verfügbarkeit, Abweichung.",
+        "operationId": "park_daily_api_v1_park_daily_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inklusive, ISO-8601",
+              "title": "From"
+            },
+            "description": "Inklusive, ISO-8601"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exklusive, ISO-8601",
+              "title": "To"
+            },
+            "description": "Exklusive, ISO-8601"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParkDaily"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -555,6 +627,77 @@
           "power_kw"
         ],
         "title": "CurvePoint"
+      },
+      "DailyStats": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "bins": {
+            "type": "integer",
+            "title": "Bins"
+          },
+          "operating_bins": {
+            "type": "integer",
+            "title": "Operating Bins"
+          },
+          "valid_bins": {
+            "type": "integer",
+            "title": "Valid Bins"
+          },
+          "availability_pct": {
+            "type": "number",
+            "title": "Availability Pct",
+            "description": "Anteil Bins mit status_flag OPERATING"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh",
+            "description": "Erzeugte Energie über alle Bins"
+          },
+          "expected_kwh": {
+            "type": "number",
+            "title": "Expected Kwh",
+            "description": "Soll-Energie über die gültigen Bins"
+          },
+          "actual_valid_kwh": {
+            "type": "number",
+            "title": "Actual Valid Kwh",
+            "description": "Ist-Energie über die gültigen Bins"
+          },
+          "lost_kwh": {
+            "type": "number",
+            "title": "Lost Kwh",
+            "description": "expected_kwh - actual_valid_kwh"
+          },
+          "mean_deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Deviation Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "bins",
+          "operating_bins",
+          "valid_bins",
+          "availability_pct",
+          "energy_kwh",
+          "expected_kwh",
+          "actual_valid_kwh",
+          "lost_kwh",
+          "mean_deviation_pct"
+        ],
+        "title": "DailyStats"
       },
       "Diagnosis": {
         "properties": {
@@ -816,6 +959,34 @@
         ],
         "title": "Page[TelemetryBin]"
       },
+      "ParkDaily": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "turbines": {
+            "items": {
+              "$ref": "#/components/schemas/TurbineDaily"
+            },
+            "type": "array",
+            "title": "Turbines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "turbines"
+        ],
+        "title": "ParkDaily"
+      },
       "PipelineStatus": {
         "properties": {
           "broker_available": {
@@ -1058,6 +1229,40 @@
               }
             ],
             "title": "Deviation Pct"
+          },
+          "wind_direction_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Direction Deg",
+            "description": "Kreismittel, aus der der Wind kommt (0 = Nord), M10"
+          },
+          "rotor_speed_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotor Speed Rpm"
+          },
+          "ambient_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambient Temp C"
           }
         },
         "type": "object",
@@ -1150,6 +1355,38 @@
           "power_curve"
         ],
         "title": "TurbineCreate"
+      },
+      "TurbineDaily": {
+        "properties": {
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyStats"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turbine_id",
+          "name",
+          "rated_power_kw",
+          "days"
+        ],
+        "title": "TurbineDaily"
       },
       "TurbineDetail": {
         "properties": {

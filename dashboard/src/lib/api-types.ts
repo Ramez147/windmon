@@ -164,6 +164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/park/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Park Daily
+         * @description Je Turbine und UTC-Tag: Energie, Soll-Energie, Verlust, Verfügbarkeit, Abweichung.
+         */
+        get: operations["park_daily_api_v1_park_daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -174,6 +194,47 @@ export interface components {
             wind_speed_ms: number;
             /** Power Kw */
             power_kw: number;
+        };
+        /** DailyStats */
+        DailyStats: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Bins */
+            bins: number;
+            /** Operating Bins */
+            operating_bins: number;
+            /** Valid Bins */
+            valid_bins: number;
+            /**
+             * Availability Pct
+             * @description Anteil Bins mit status_flag OPERATING
+             */
+            availability_pct: number;
+            /**
+             * Energy Kwh
+             * @description Erzeugte Energie über alle Bins
+             */
+            energy_kwh: number;
+            /**
+             * Expected Kwh
+             * @description Soll-Energie über die gültigen Bins
+             */
+            expected_kwh: number;
+            /**
+             * Actual Valid Kwh
+             * @description Ist-Energie über die gültigen Bins
+             */
+            actual_valid_kwh: number;
+            /**
+             * Lost Kwh
+             * @description expected_kwh - actual_valid_kwh
+             */
+            lost_kwh: number;
+            /** Mean Deviation Pct */
+            mean_deviation_pct: number | null;
         };
         /** Diagnosis */
         Diagnosis: {
@@ -299,6 +360,21 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** ParkDaily */
+        ParkDaily: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Turbines */
+            turbines: components["schemas"]["TurbineDaily"][];
+        };
         /** PipelineStatus */
         PipelineStatus: {
             /** Broker Available */
@@ -390,6 +466,15 @@ export interface components {
             filter_reason: components["schemas"]["FilterReason"] | null;
             /** Deviation Pct */
             deviation_pct: number | null;
+            /**
+             * Wind Direction Deg
+             * @description Kreismittel, aus der der Wind kommt (0 = Nord), M10
+             */
+            wind_direction_deg?: number | null;
+            /** Rotor Speed Rpm */
+            rotor_speed_rpm?: number | null;
+            /** Ambient Temp C */
+            ambient_temp_c?: number | null;
         };
         /**
          * TrafficLight
@@ -428,6 +513,20 @@ export interface components {
              * @description Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung
              */
             power_curve: components["schemas"]["CurvePoint"][];
+        };
+        /** TurbineDaily */
+        TurbineDaily: {
+            /**
+             * Turbine Id
+             * Format: uuid
+             */
+            turbine_id: string;
+            /** Name */
+            name: string;
+            /** Rated Power Kw */
+            rated_power_kw: number;
+            /** Days */
+            days: components["schemas"]["DailyStats"][];
         };
         /** TurbineDetail */
         TurbineDetail: {
@@ -833,6 +932,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineStatus"];
+                };
+            };
+        };
+    };
+    park_daily_api_v1_park_daily_get: {
+        parameters: {
+            query?: {
+                /** @description Inklusive, ISO-8601 */
+                from?: string | null;
+                /** @description Exklusive, ISO-8601 */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkDaily"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

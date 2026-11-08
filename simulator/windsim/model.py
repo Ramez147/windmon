@@ -56,6 +56,8 @@ class ParkModel:
     _park: _OrnsteinUhlenbeck = field(init=False)
     _states: list[_TurbineState] = field(init=False)
     _gust_rng: random.Random = field(init=False)
+    _extra_rng: random.Random = field(init=False)
+    _direction: _OrnsteinUhlenbeck = field(init=False)
     _start: datetime | None = field(init=False, default=None)
     _gust_until: datetime | None = field(init=False, default=None)
     gust_starts: list[datetime] = field(init=False, default_factory=list)
@@ -65,8 +67,11 @@ class ParkModel:
         self.rng = random.Random(s.sim_seed)
         # own stream: gusts never shift the healthy wind/power random sequence
         self._gust_rng = random.Random(s.sim_seed + 2)
+        # own stream for the M10 quantities: wind, power and scenarios stay unchanged
+        self._extra_rng = random.Random(s.sim_seed + 3)
         decay = math.exp(-s.sim_sample_interval_s / s.sim_wind_correlation_time_s)
         self._park = _OrnsteinUhlenbeck(std=s.sim_wind_std_ms, decay=decay)
+        self._direction = _OrnsteinUhlenbeck(std=s.sim_wind_direction_std_deg, decay=decay)
         self._states = [
             _TurbineState(t, _OrnsteinUhlenbeck(std=s.sim_wind_turbine_std_ms, decay=decay))
             for t in self.turbines
@@ -127,7 +132,43 @@ class ParkModel:
         if self._in_storm(t):
             base = s.sim_storm_wind_ms
         gust = self._gust_active(t)
-        return [self._sample(i, state, t, base, gust) for i, state in enumerate(self._states)]
+        direction = s.sim_wind_direction_mean_deg + self._direction.step(self._extra_rng)
+        ambient = self._ambient(t)
+        samples = []
+        for i, state in enumerate(self._states):
+            sample = self._sample(i, state, t, base, gust)
+            sample.update(self._extras(state, sample, direction, ambient))
+            samples.append(sample)
+        return samples
+
+    def _ambient(self, t: datetime) -> float:
+        s = self.settings
+        hour = t.hour + t.minute / 60 + t.second / 3600
+        phase = 2 * math.pi * (hour - s.sim_ambient_temp_peak_hour_utc) / 24
+        noise = s.sim_ambient_temp_noise_std_c * self._extra_rng.gauss()
+        return s.sim_ambient_temp_mean_c + s.sim_ambient_temp_diurnal_c * math.cos(phase) + noise
+
+    def _extras(
+        self, state: _TurbineState, sample: dict[str, Any], direction: float, ambient: float
+    ) -> dict[str, float]:
+        """Wind direction, rotor speed, ambient temperature (SPEC §7, M10, demo model)."""
+        s, spec, rng = self.settings, state.spec, self._extra_rng
+        turbine_direction = direction + s.sim_wind_direction_turbine_std_deg * rng.gauss()
+        wind = sample["wind_speed_ms"]
+        if sample["status_flag"] == "STOPPED":
+            rpm = 0.0
+        else:
+            if wind < spec.cut_in_speed_ms:  # idling below cut-in
+                rpm = s.sim_rotor_min_rpm * wind / spec.cut_in_speed_ms
+            else:
+                rpm = s.sim_rotor_rated_rpm * wind / spec.curve.rated_wind_ms
+                rpm = min(max(rpm, s.sim_rotor_min_rpm), s.sim_rotor_rated_rpm)
+            rpm = max(0.0, rpm + s.sim_rotor_noise_std_rpm * rng.gauss())
+        return {
+            "wind_direction_deg": round(turbine_direction % 360, 1) % 360,
+            "rotor_speed_rpm": round(rpm, 2),
+            "ambient_temp_c": round(ambient, 2),
+        }
 
     def _sample(
         self, index: int, state: _TurbineState, t: datetime, base_wind: float, gust: bool
