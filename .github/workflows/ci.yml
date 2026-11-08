@@ -54,6 +54,10 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: pytest --cov --cov-report=term
+      - name: OpenAPI schema committed for the dashboard is up to date
+        run: |
+          python ../scripts/export_openapi.py > /tmp/openapi.json
+          diff /tmp/openapi.json ../dashboard/openapi/openapi.json
 
   simulator:
     name: Simulator lint + tests
@@ -84,16 +88,19 @@ jobs:
         working-directory: dashboard
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: dashboard/pyproject.toml
-      - run: pip install -e ".[dev]"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: mypy
-      - run: pytest --cov --cov-report=term
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run check:api
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
 
   compose:
     name: docker compose config
@@ -102,3 +109,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose config --quiet
+      - run: python scripts/check_env.py

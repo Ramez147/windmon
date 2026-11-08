@@ -1,23 +1,33 @@
-# Build context: repository root
+# Build context: repository root. Node 22 LTS, standalone output, non-root runtime.
 
-FROM python:3.12-slim AS base
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+FROM node:22-alpine AS deps
 WORKDIR /app
-COPY dashboard/pyproject.toml ./
-COPY dashboard/windmon_dashboard ./windmon_dashboard
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
-FROM base AS dev
-RUN pip install -e ".[dev]"
-COPY dashboard/tests ./tests
+# Dev/test image: lint, types, unit tests (sources copied in, no bind mount needed)
+FROM deps AS dev
+COPY dashboard/ ./
 
-FROM base AS runtime
-RUN pip install . \
-    && useradd --create-home --uid 10001 windmon
-USER windmon
-EXPOSE 8501
-CMD ["streamlit", "run", "windmon_dashboard/app.py", \
-     "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true", \
-     "--browser.gatherUsageStats=false"]
+FROM deps AS build
+COPY dashboard/ ./
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+# Browser tests: same sources with Chromium from the Playwright image
+FROM mcr.microsoft.com/playwright:v1.65.0-noble AS e2e
+WORKDIR /app
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY dashboard/ ./
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]

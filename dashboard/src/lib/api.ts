@@ -1,0 +1,61 @@
+// Typed access to the backend read API. Browser calls are relative (same origin via
+// the Nginx gateway), so there is no CORS and no API URL to configure.
+import type { components } from "./api-types";
+
+type Schemas = components["schemas"];
+export type TurbineList = Schemas["TurbineList"];
+export type Turbine = Schemas["TurbineOverview"];
+export type EventSummary = Schemas["EventSummary"];
+export type EventDetail = Schemas["EventDetail"];
+export type EventPage = Schemas["Page_EventSummary_"];
+export type TelemetryPage = Schemas["Page_TelemetryBin_"];
+export type PowerCurve = Schemas["PowerCurve"];
+export type PowerCurvePoint = Schemas["PowerCurvePoint"];
+export type PipelineStatus = Schemas["PipelineStatus"];
+export type Severity = Schemas["Severity"];
+export type EventStatus = Schemas["EventStatus"];
+export type TrafficLight = Schemas["TrafficLight"];
+export type FilterReason = Schemas["FilterReason"];
+
+/** A failed API call with a German message that can be shown to the user. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export async function apiGet<T>(path: string, timeoutMs: number): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { accept: "application/json" },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new ApiError(`Das Backend hat nicht innerhalb von ${timeoutMs / 1000} s geantwortet.`);
+    }
+    throw new ApiError("Das Backend ist nicht erreichbar.");
+  }
+  if (response.status === 404) {
+    throw new ApiError("Der angeforderte Eintrag wurde nicht gefunden.", 404);
+  }
+  if (!response.ok) {
+    throw new ApiError(`Das Backend antwortet mit Fehler ${response.status}.`, response.status);
+  }
+  return (await response.json()) as T;
+}
+
+/** Query string from the defined values only; empty when nothing is set. */
+export function query(params: Record<string, string | number | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined && value !== "") search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}

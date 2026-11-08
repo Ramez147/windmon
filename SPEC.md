@@ -42,21 +42,22 @@ Simulator ──AMQP──> RabbitMQ ──> Ingestion-Consumer ──> raw_tele
                                                               │ Event?
                                                               ▼
                                                    Diagnostic Engine ──> diagnostic_log
-Dashboard (Streamlit) ──HTTP──> Gateway (Nginx) ──> Backend-API ──> Postgres
+Browser ──HTTP──> Gateway (Nginx) ─┬─ /     ──> Dashboard (Next.js)
+                                   └─ /api/ ──> Backend-API ──> Postgres
 ```
 
 ### Services (docker-compose)
 
 | Service | Image / Build | Aufgabe |
 |---|---|---|
-| `gateway` | nginx:1.27-alpine | Reverse Proxy, Port 8080 → 80. `/` → dashboard (inkl. WebSocket-Upgrade für Streamlit, `/_stcore/stream`), `/api/` → backend (Pfad unverändert durchgereicht) |
+| `gateway` | nginx:1.27-alpine | Reverse Proxy, Port 8080 → 80. `/` → dashboard, `/api/` → backend (Pfad unverändert durchgereicht). `/_next/static` lange und unveränderlich gecacht, HTML und API ohne Cache |
 | `migrate` | `./backend` (One-Shot) | Alembic-Migration auf `head`, danach idempotenter Seed. Läuft einmal und beendet sich; abhängige Services warten per `condition: service_completed_successfully` |
 | `backend` | `./backend` | FastAPI-API (nur Lesen + `POST /ingest`) |
 | `ingestion` | `./backend` (anderer Command) | AMQP-Consumer: validieren, persistieren, ack/nack |
 | `worker` | `./backend` (Celery) | Aggregation, Analyse, Diagnose |
 | `beat` | `./backend` (Celery Beat) | periodische Tasks |
 | `simulator` | `./simulator` | SCADA-Simulator, publiziert nach RabbitMQ |
-| `dashboard` | `./dashboard` | Streamlit, Port 8501 |
+| `dashboard` | `./dashboard` | Next.js (standalone, Node 22, non-root), intern Port 3000, nur über das Gateway erreichbar, Healthcheck `/healthz` |
 | `rabbitmq` | rabbitmq:3-management | Broker, Management-UI auf 15672 |
 | `postgres` | postgres:16-alpine | Persistenz, Volume |
 
@@ -64,7 +65,9 @@ Build-Context für alle Images ist das **Repo-Root** (damit `db/seed/` erreichba
 
 ### Stack
 
-Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x (+ Alembic-Migrationen, Treiber psycopg 3), aio-pika oder pika für AMQP, Celery (Broker: RabbitMQ, **kein Result-Backend**), Streamlit + Plotly, pytest, ruff, mypy, GitHub Actions (Lint + Tests).
+Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x (+ Alembic-Migrationen, Treiber psycopg 3), aio-pika oder pika für AMQP, Celery (Broker: RabbitMQ, **kein Result-Backend**), pytest, ruff, mypy, GitHub Actions (Lint + Tests).
+
+Dashboard: Next.js (App Router), TypeScript strict, SWR, ECharts (modularer Import), API-Typen per openapi-typescript aus dem OpenAPI-Schema, Vitest + React Testing Library, Playwright, ESLint. Feste Versionen mit Lockfile.
 
 ### Projektstruktur (Monorepo)
 
@@ -292,18 +295,28 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 
 ---
 
-## 8. Dashboard (Streamlit, Port 8501, per Gateway auch unter `/`)
+## 8. Dashboard (Next.js, nur über das Gateway unter `/`)
 
-Greift **nur über die Backend-API** zu (`API_BASE_URL`), nicht direkt auf die Datenbank, und bekommt keine Datenbank-Variablen. Automatische Aktualisierung alle `DASHBOARD_REFRESH_S` (Default 15 s), API-Antworten kurz gecacht. Ist die API nicht erreichbar, zeigt jede Seite eine klare Fehlermeldung und erholt sich selbst. Seiten:
+Greift **nur über die Lese-API** `/api/v1` zu, nicht auf die Datenbank. Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
 
-1. **Übersicht:** Turbinenkarten mit Ampelstatus, aktuelle Abweichung, offene Events. Ampel:
+- **Aktualisierung:** alle `DASHBOARD_REFRESH_S` (Default 15 s) per SWR. Unveränderte Antworten zeichnen nichts neu.
+- **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT` und `SEVERITY_HIGH_PCT` kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
+- **Zustände:** Jede Seite und Kachel hat einen Lade-, Leer- und Fehlerzustand. Ist die API nicht erreichbar oder zu langsam, erscheint eine deutsche Fehlermeldung mit „Erneut versuchen“; die Seite stürzt nicht ab und erholt sich ohne Neuladen.
+- **Darstellung:** dunkles Leitstand-Design als Standard, helles Design umschaltbar (im Browser gespeichert). Ampelfarben nie allein, immer mit Text oder Symbol. WCAG-AA-Kontrast, per Tastatur bedienbar, ARIA-Beschriftungen für Tabellen, Gauges und Diagramme. Ab 360 px Breite nutzbar.
+- **Formate:** deutsche Zahlen, 24-h-Zeit in Browser-Ortszeit, UTC im Tooltip.
+- **Adressen:** stabile URL je Seite und je Event (`/events/{id}`); Filter und Auswahl stehen in der URL.
+- **Nur echte API-Daten:** keine Wetterdaten, keine Karten mit erfundenen Koordinaten, keine Steuerelemente.
+
+Seiten:
+
+1. **Übersicht (`/`):** Kennzahlen (Turbinen je Ampel, offene Events, mittlere Abweichung, Datenaktualität), schematischer Parkplan, Meldungsliste der offenen Events und eine Kachel je Turbine mit Gauge der Abweichung und Hinweis „Backfill läuft“. Ampel:
    - grün = kein offenes Event
    - gelb = offenes Event `low`
    - rot = offenes Event `medium` oder `high`
    - grau = seit 30 Min (`DASHBOARD_STALE_MIN`) keine Daten
-2. **Power Curve:** Ist-Punkte vs. Soll-Kennlinie mit ±12-%-Band; gefilterte Phasen (Sturm/Schwachwind/Status/Störung) sichtbar anders dargestellt
-3. **Events & Diagnose:** Event-Liste, Detailansicht mit Ursache, Konfidenz und den Indikatoren im Klartext
-4. **Pipeline-Status:** Queue-Tiefe, DLQ-Anzahl, letzter Datenempfang
+2. **Power Curve (`/power-curve`):** Turbine und Zeitraum wählbar. Ist-Punkte gegen die Soll-Kennlinie mit ±12-%-Band; gefilterte Bins grau mit Grund im Tooltip. Zusatzkachel mit Bins gesamt, gültig und gefiltert nach Grund.
+3. **Events & Diagnose (`/events`, `/events/{id}`):** Tabelle mit Filtern (Turbine, Schwere, Status). Detail mit Status, Schwere, maximaler Abweichung und Ende; wahrscheinliche Ursachen mit Konfidenz, Messwerte, „Was bedeutet das?“, „Empfohlene Prüfung“ und dem Hinweis, wie oft das Event kurz unterbrochen wurde.
+4. **Pipeline (`/pipeline`):** Datenfluss Simulator → RabbitMQ → Ingestion → Aggregation → Analyse mit Status je Stufe, soweit die API ihn liefert; Queue-Tiefe, DLQ-Anzahl, letzter Empfang und letzter Bin je Turbine. Teilergebnisse der API werden angezeigt.
 
 ---
 
@@ -361,6 +374,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M5 | Power-Curve-Analyzer + Events + Tests | Böe: kein Event, Defekt: Event |
 | M6 | Diagnostic Engine + Tests, Simulator-Szenarien vollständig (T4 zuletzt) | Yaw-Event mit Indikatortext |
 | M7 | Backend-API, Dashboard, Nginx-Gateway | Alle Dashboard-Seiten funktionieren |
+| M7b | Dashboard von Streamlit auf Next.js umgestellt (Begründung in `ARCHITEKTUR.md`), Backend unverändert | Vier Seiten im Stack, Vitest und Playwright grün, Einstellungen zur Laufzeit belegt |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |
 
 ---
