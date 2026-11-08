@@ -22,7 +22,7 @@ from app.schemas.api import (
     TurbineList,
     TurbineOverview,
 )
-from app.schemas.turbines import TurbineCreate, TurbineDetail
+from app.schemas.turbines import TurbineCreate, TurbineDetail, TurbinePosition
 
 if TYPE_CHECKING:
     from app.api.main import AppState
@@ -110,6 +110,27 @@ def turbine_detail(turbine_id: uuid.UUID, connection: Conn) -> TurbineDetail:
     detail = turbines_repo.turbine_detail(connection, turbine_id)
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"turbine {turbine_id} not found")
+    return detail
+
+
+@router.put(
+    "/turbines/{turbine_id}/position",
+    response_model=TurbineDetail,
+    responses={
+        404: {"description": "Turbine unbekannt"},
+        422: {"description": "Ungültige Position"},
+    },
+)
+def set_turbine_position(
+    turbine_id: uuid.UUID, body: TurbinePosition, state: State
+) -> TurbineDetail:
+    """Kartenposition setzen oder entfernen (M12). Beide Werte oder beide null."""
+    with state.engine.begin() as connection:
+        if not turbines_repo.set_position(connection, turbine_id, body):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"turbine {turbine_id} not found")
+        detail = turbines_repo.turbine_detail(connection, turbine_id)
+    assert detail is not None
+    logger.info("turbine %s position set to %s, %s", turbine_id, body.latitude, body.longitude)
     return detail
 
 

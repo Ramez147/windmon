@@ -166,6 +166,56 @@
         }
       }
     },
+    "/api/v1/turbines/{turbine_id}/position": {
+      "put": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Set Turbine Position",
+        "description": "Kartenposition setzen oder entfernen (M12). Beide Werte oder beide null.",
+        "operationId": "set_turbine_position_api_v1_turbines__turbine_id__position_put",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurbinePosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Turbine unbekannt"
+          },
+          "422": {
+            "description": "Ungültige Position"
+          }
+        }
+      }
+    },
     "/api/v1/turbines/{turbine_id}/telemetry": {
       "get": {
         "tags": [
@@ -2237,6 +2287,46 @@
           "latest_received_at"
         ],
         "title": "TurbinePipeline"
+      },
+      "TurbinePosition": {
+        "properties": {
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS84; null (mit longitude) entfernt"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "WGS84; null (mit latitude) entfernt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "TurbinePosition",
+        "description": "`PUT /turbines/{id}/position` (M12): both values, or both null to remove the position."
       },
       "ValidationError": {
         "properties": {

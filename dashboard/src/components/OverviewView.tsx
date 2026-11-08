@@ -45,7 +45,8 @@ function ParkPlan({ turbines, selectedId }: { turbines: Turbine[]; selectedId: s
       </ul>
       {unplaced.length ? (
         <p className="park-note">
-          Ohne Koordinaten, nicht auf der Karte: {unplaced.map((t) => t.name).join(", ")}.
+          Ohne Koordinaten, nicht auf der Karte: {unplaced.map((t) => t.name).join(", ")}.{" "}
+          <Link href="/turbines">Position unter „Turbinen“ setzen</Link>
         </p>
       ) : null}
     </>
@@ -61,7 +62,7 @@ function AlertItem({ event }: { event: EventSummary }) {
       <Link className={`alert ${tone}`} href={`/events/${event.id}`}>
         <div className="alert-head">
           <span>{event.turbine_name}</span>
-          <span>Schwere: {SEVERITY[event.severity]}</span>
+          <span className={`badge ${tone}`}>Schwere: {SEVERITY[event.severity]}</span>
         </div>
         <div className="alert-cause">
           {cause ?? (error ? "Ursache derzeit nicht abrufbar" : "Diagnose wird geladen …")}
@@ -172,12 +173,17 @@ export function OverviewView() {
       ) : null}
       <div className="grid">
         <Tile title="Turbinen nach Status" className="span-3">
-          <div className="status-counts">
-            <span className="tone-green">Normal: <strong>{counts.green}</strong></span>
-            <span className="tone-yellow">Leicht: <strong>{counts.yellow}</strong></span>
-            <span className="tone-red">Deutlich: <strong>{counts.red}</strong></span>
-            <span className="tone-grey">Keine Daten: <strong>{counts.grey}</strong></span>
+          <div className="status-bar" aria-hidden="true">
+            {(["green", "yellow", "red", "grey"] as const).map((light) =>
+              counts[light] ? <span key={light} className={`fill-${light}`} style={{ flexGrow: counts[light] }} /> : null,
+            )}
           </div>
+          <ul className="status-counts">
+            <li><span className="dot fill-green" aria-hidden="true" />Normal <strong>{counts.green}</strong></li>
+            <li><span className="dot fill-yellow" aria-hidden="true" />Leicht <strong>{counts.yellow}</strong></li>
+            <li><span className="dot fill-red" aria-hidden="true" />Deutlich <strong>{counts.red}</strong></li>
+            <li><span className="dot fill-grey" aria-hidden="true" />Keine Daten <strong>{counts.grey}</strong></li>
+          </ul>
         </Tile>
         <Tile title="Offene Events" className="span-3">
           <Kpi value={fmtNumber(countOpenEvents(turbines))} label={`von ${turbines.length} Turbinen`} />

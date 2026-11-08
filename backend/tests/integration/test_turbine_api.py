@@ -112,3 +112,22 @@ def test_coordinates_are_stored_and_listed(client: TestClient) -> None:
 
     without = client.post("/api/v1/turbines", json=payload()).json()
     assert (without["latitude"], without["longitude"]) == (None, None)
+
+
+def test_position_can_be_set_and_removed(client: TestClient) -> None:
+    created = client.post("/api/v1/turbines", json=payload()).json()
+    url = f"/api/v1/turbines/{created['id']}/position"
+
+    moved = client.put(url, json={"latitude": 54.0262, "longitude": 8.8876})
+    assert moved.status_code == 200
+    assert (moved.json()["latitude"], moved.json()["longitude"]) == (54.0262, 8.8876)
+    listed = {t["id"]: t for t in client.get("/api/v1/turbines").json()["items"]}
+    assert listed[created["id"]]["longitude"] == 8.8876
+
+    cleared = client.put(url, json={"latitude": None, "longitude": None}).json()
+    assert (cleared["latitude"], cleared["longitude"]) == (None, None)
+
+    assert client.put(url, json={"latitude": 54.0}).status_code == 422
+    unknown = "00000000-0000-4000-8000-0000000000ff"
+    position = {"latitude": 54.0, "longitude": 8.0}
+    assert client.put(f"/api/v1/turbines/{unknown}/position", json=position).status_code == 404

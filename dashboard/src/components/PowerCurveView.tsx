@@ -3,10 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
-import { PowerCurveChart } from "@/components/charts/PowerCurveChart";
-import { EmptyState, ErrorState, Kpi, Skeleton, Tile } from "@/components/ui";
+import { isBelowTolerance, PowerCurveChart } from "@/components/charts/PowerCurveChart";
+import { EmptyState, ErrorState, Skeleton, Tile } from "@/components/ui";
 import type { FilterReason, PowerCurve, Turbine } from "@/lib/api";
-import { fmtNumber } from "@/lib/format";
+import { useConfig } from "@/lib/config";
+import { fmtNumber, fmtPct } from "@/lib/format";
 import { usePowerCurve, useTurbines } from "@/lib/hooks";
 import { FILTER_REASON } from "@/lib/labels";
 
@@ -17,16 +18,32 @@ const RANGES: { value: string; label: string; days: number | null }[] = [
   { value: "all", label: "Alles", days: null },
 ];
 
-export function binStats(curve: PowerCurve) {
+export function binStats(curve: PowerCurve, thresholdPct = Infinity) {
   const byReason = new Map<FilterReason, number>();
   let valid = 0;
+  let below = 0;
+  let deviationSum = 0;
+  let assessed = 0;
   for (const point of curve.points) {
-    if (point.is_valid) valid += 1;
-    else if (point.filter_reason) {
+    if (point.is_valid) {
+      valid += 1;
+      if (isBelowTolerance(point, thresholdPct)) below += 1;
+      if (point.deviation_pct !== null && point.deviation_pct !== undefined) {
+        deviationSum += point.deviation_pct;
+        assessed += 1;
+      }
+    } else if (point.filter_reason) {
       byReason.set(point.filter_reason, (byReason.get(point.filter_reason) ?? 0) + 1);
     }
   }
-  return { total: curve.points.length, valid, filtered: curve.points.length - valid, byReason };
+  return {
+    total: curve.points.length,
+    valid,
+    filtered: curve.points.length - valid,
+    below,
+    meanDeviation: assessed ? deviationSum / assessed : null,
+    byReason: new Map([...byReason].sort((a, b) => b[1] - a[1])),
+  };
 }
 
 /** Period start relative to the turbine's newest bin (event time), rounded to a stable key. */
@@ -35,48 +52,96 @@ function periodStart(turbine: Turbine | undefined, days: number | null): string 
   return new Date(new Date(turbine.latest_bin_at).getTime() - days * 86_400_000).toISOString();
 }
 
-function Stats({ curve }: { curve: PowerCurve }) {
-  const stats = useMemo(() => binStats(curve), [curve]);
+const share = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
+
+function Legend({ stats, band }: { stats: ReturnType<typeof binStats>; band: number }) {
   return (
-    <div className="grid">
-      <Tile title="Bins" className="span-3"><Kpi value={fmtNumber(stats.total)} label="10-Minuten-Werte gesamt" /></Tile>
-      <Tile title="Gültig" className="span-3"><Kpi value={fmtNumber(stats.valid)} label="fließen in die Bewertung ein" /></Tile>
-      <Tile title="Gefiltert" className="span-3"><Kpi value={fmtNumber(stats.filtered)} label="werden nie bewertet" /></Tile>
-      <Tile title="Filtergründe" className="span-3">
-        {stats.byReason.size ? (
-          <dl className="dl">
-            {[...stats.byReason].map(([reason, count]) => (
-              <div key={reason} className="dl-row">
-                <dt>{FILTER_REASON[reason]}</dt>
-                <dd>{fmtNumber(count)}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <EmptyState>Keine gefilterten Bins.</EmptyState>
-        )}
-      </Tile>
-    </div>
+    <ul className="chart-legend" aria-label="Legende">
+      <li><span className="key key-line" aria-hidden="true" />Soll-Kennlinie</li>
+      <li><span className="key key-dash" aria-hidden="true" />Toleranzgrenze −{fmtNumber(band)} %</li>
+      <li>
+        <span className="key key-dot" style={{ background: "var(--accent)" }} aria-hidden="true" />
+        Im Toleranzband ({fmtNumber(stats.valid - stats.below)})
+      </li>
+      <li>
+        <span className="key key-dot" style={{ background: "var(--red)" }} aria-hidden="true" />
+        Unter Toleranz ({fmtNumber(stats.below)})
+      </li>
+      <li><span className="key key-ring" aria-hidden="true" />Nicht bewertet ({fmtNumber(stats.filtered)})</li>
+    </ul>
+  );
+}
+
+function Figures({ stats, band }: { stats: ReturnType<typeof binStats>; band: number }) {
+  const max = Math.max(1, ...stats.byReason.values());
+  return (
+    <>
+      <dl className="stat-list">
+        <div className="stat">
+          <dt>10-Minuten-Werte</dt>
+          <dd>{fmtNumber(stats.total)}</dd>
+          <div className="meter" aria-hidden="true">
+            <span style={{ width: `${share(stats.valid - stats.below, stats.total)}%`, background: "var(--accent)" }} />
+            <span style={{ width: `${share(stats.below, stats.total)}%`, background: "var(--red)" }} />
+            <span style={{ width: `${share(stats.filtered, stats.total)}%`, background: "var(--faint)" }} />
+          </div>
+          <span className="stat-sub">{fmtPct(share(stats.valid, stats.total), 0)} bewertet</span>
+        </div>
+        <div className="stat">
+          <dt>Unter Toleranz</dt>
+          <dd className={stats.below ? "tone-red" : undefined}>{fmtPct(share(stats.below, stats.valid))}</dd>
+          <span className="stat-sub">
+            {fmtNumber(stats.below)} von {fmtNumber(stats.valid)} bewerteten Werten mehr als {fmtNumber(band)} % unter Soll
+          </span>
+        </div>
+        <div className="stat">
+          <dt>Mittlere Abweichung</dt>
+          <dd>{fmtPct(stats.meanDeviation)}</dd>
+          <span className="stat-sub">positiv = weniger Leistung als die Soll-Kennlinie</span>
+        </div>
+      </dl>
+      <h3 className="side-title">Nicht bewertet, weil …</h3>
+      {stats.byReason.size ? (
+        <ul className="reason-list">
+          {[...stats.byReason].map(([reason, count]) => (
+            <li key={reason}>
+              <span>{FILTER_REASON[reason]}</span>
+              <span className="reason-count">{fmtNumber(count)}</span>
+              <span className="meter" aria-hidden="true">
+                <span style={{ width: `${(count / max) * 100}%`, background: "var(--faint)" }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">Alle Werte wurden bewertet.</p>
+      )}
+    </>
   );
 }
 
 function Curve({ turbine, from }: { turbine: Turbine; from: string | null }) {
+  const { deviationThresholdPct: band } = useConfig();
   const { data, error, isLoading, mutate } = usePowerCurve(turbine.id, from);
+  const stats = useMemo(() => (data ? binStats(data, band) : null), [data, band]);
   if (error) {
     return <Tile title="Kennlinie"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
   }
-  if (isLoading || !data) {
-    return <Tile title="Kennlinie"><Skeleton height={420} /></Tile>;
+  if (isLoading || !data || !stats) {
+    return <Tile title="Kennlinie"><Skeleton height={500} /></Tile>;
   }
   return (
-    <>
-      <Tile title={`Kennlinie ${turbine.name}`}>
+    <div className="pc-layout">
+      <Tile title={`Leistungskennlinie ${turbine.name}`}>
+        <Legend stats={stats} band={band} />
         {data.points.length ? null : <EmptyState>Für diesen Zeitraum liegen noch keine 10-Minuten-Werte vor.</EmptyState>}
         <PowerCurveChart curve={data} />
         {data.truncated ? <p className="park-note">Ältere Bins wurden ausgeblendet.</p> : null}
       </Tile>
-      <div className="section-gap"><Stats curve={data} /></div>
-    </>
+      <Tile title="Auswertung">
+        <Figures stats={stats} band={band} />
+      </Tile>
+    </div>
   );
 }
 

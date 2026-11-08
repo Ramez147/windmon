@@ -31,19 +31,38 @@ export const EMPTY_FORM: TurbineForm = {
   longitude: "",
 };
 
-/** Both empty → no position; otherwise both must be numbers in range. */
-function parseCoordinates(form: TurbineForm, errors: FormErrors): { latitude: number; longitude: number } | null {
-  const latText = form.latitude.trim();
-  const lonText = form.longitude.trim();
-  if (!latText && !lonText) return null;
-  const latitude = parseDecimal(latText);
-  const longitude = parseDecimal(lonText);
-  if (!latText) errors.latitude = "Bitte auch die Breite angeben (oder beide Felder leer lassen).";
+export type Position = { latitude: number; longitude: number };
+export type PositionErrors = { latitude?: string; longitude?: string };
+
+/**
+ * Two optional text fields → WGS84 position. Both empty means "no position" (null);
+ * otherwise both must be numbers in range (SPEC §3).
+ */
+export function parsePosition(latText: string, lonText: string): { value: Position | null } | { errors: PositionErrors } {
+  const lat = latText.trim();
+  const lon = lonText.trim();
+  if (!lat && !lon) return { value: null };
+  const latitude = parseDecimal(lat);
+  const longitude = parseDecimal(lon);
+  const errors: PositionErrors = {};
+  if (!lat) errors.latitude = "Bitte auch die Breite angeben (oder beide Felder leer lassen).";
   else if (latitude === null || latitude < -90 || latitude > 90) errors.latitude = "Bitte eine Zahl von −90 bis 90 eingeben.";
-  if (!lonText) errors.longitude = "Bitte auch die Länge angeben (oder beide Felder leer lassen).";
+  if (!lon) errors.longitude = "Bitte auch die Länge angeben (oder beide Felder leer lassen).";
   else if (longitude === null || longitude < -180 || longitude > 180) errors.longitude = "Bitte eine Zahl von −180 bis 180 eingeben.";
-  if (errors.latitude || errors.longitude || latitude === null || longitude === null) return null;
-  return { latitude, longitude };
+  if (errors.latitude || errors.longitude || latitude === null || longitude === null) return { errors };
+  return { value: { latitude, longitude } };
+}
+
+/** Number → form text with decimal comma ("" for no value). */
+export const decimalText = (value: number | null | undefined) => (value == null ? "" : String(value).replace(".", ","));
+
+function parseCoordinates(form: TurbineForm, errors: FormErrors): Position | null {
+  const result = parsePosition(form.latitude, form.longitude);
+  if ("errors" in result) {
+    Object.assign(errors, result.errors);
+    return null;
+  }
+  return result.value;
 }
 
 /** German or English decimal notation; "" and garbage give null. */

@@ -1,7 +1,9 @@
 "use client";
 
 import type { EChartsCoreOption, EChartsType } from "echarts/core";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
+
+import { localizeOption } from "./locale";
 
 /**
  * Thin ECharts wrapper. ECharts is imported dynamically (client only, not in the initial
@@ -17,15 +19,16 @@ export const Chart = memo(function Chart({
   label: string;
   className: string;
 }) {
+  const localized = useMemo(() => localizeOption(option), [option]);
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
-  const latest = useRef(option);
+  const latest = useRef(localized);
   const skipInit = process.env.NODE_ENV === "test";
 
   useEffect(() => {
-    latest.current = option;
-    chart.current?.setOption(option, true);
-  }, [option]);
+    latest.current = localized;
+    chart.current?.setOption(localized, true);
+  }, [localized]);
 
   useEffect(() => {
     if (skipInit) return;

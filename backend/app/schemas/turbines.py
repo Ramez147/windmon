@@ -48,6 +48,20 @@ class TurbineCreate(BaseModel):
         return self
 
 
+class TurbinePosition(BaseModel):
+    """`PUT /turbines/{id}/position` (M12): both values, or both null to remove the position."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: Latitude = Field(description="WGS84; null (mit longitude) entfernt")
+    longitude: Longitude = Field(description="WGS84; null (mit latitude) entfernt")
+
+    @model_validator(mode="after")
+    def _pair(self) -> "TurbinePosition":
+        check_coordinates(self.latitude, self.longitude)
+        return self
+
+
 class TurbineDetail(BaseModel):
     id: uuid.UUID
     name: str

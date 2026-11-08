@@ -1,11 +1,11 @@
 import uuid
 
-from sqlalchemy import Connection, insert, select
+from sqlalchemy import Connection, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.models import PowerCurvePoint, Turbine
 from app.schemas.telemetry import TurbineInfo
-from app.schemas.turbines import TurbineCreate, TurbineDetail
+from app.schemas.turbines import TurbineCreate, TurbineDetail, TurbinePosition
 from app.seed.parsing import CurvePoint
 
 
@@ -30,6 +30,16 @@ def create_turbine(connection: Connection, turbine: TurbineCreate) -> uuid.UUID:
         [{"turbine_id": turbine_id, **p.model_dump()} for p in turbine.power_curve],
     )
     return turbine_id
+
+
+def set_position(connection: Connection, turbine_id: uuid.UUID, position: TurbinePosition) -> bool:
+    """Set or clear the map position; False if the turbine does not exist."""
+    result = connection.execute(
+        update(Turbine)
+        .where(Turbine.id == turbine_id)
+        .values(latitude=position.latitude, longitude=position.longitude)
+    )
+    return result.rowcount == 1
 
 
 def turbine_detail(connection: Connection, turbine_id: uuid.UUID) -> TurbineDetail | None:

@@ -77,11 +77,16 @@ function errorDetail(body: unknown): string | null {
   return null;
 }
 
-export async function apiPost<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
+export type TurbinePosition = Schemas["TurbinePosition"];
+
+export const apiPost = <T>(path: string, body: unknown, timeoutMs: number) => apiSend<T>("POST", path, body, timeoutMs);
+export const apiPut = <T>(path: string, body: unknown, timeoutMs: number) => apiSend<T>("PUT", path, body, timeoutMs);
+
+async function apiSend<T>(method: "POST" | "PUT", path: string, body: unknown, timeoutMs: number): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
-      method: "POST",
+      method,
       signal: AbortSignal.timeout(timeoutMs),
       headers: { accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -93,6 +98,9 @@ export async function apiPost<T>(path: string, body: unknown, timeoutMs: number)
     throw new ApiError("Das Backend ist nicht erreichbar.");
   }
   const payload: unknown = await response.json().catch(() => null);
+  if (response.status === 404) {
+    throw new ApiError("Der Eintrag wurde nicht gefunden.", 404);
+  }
   if (response.status === 409) {
     throw new ApiError(errorDetail(payload) ?? "Der Eintrag existiert bereits.", 409);
   }

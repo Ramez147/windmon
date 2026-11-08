@@ -76,6 +76,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/turbines/{turbine_id}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Turbine Position
+         * @description Kartenposition setzen oder entfernen (M12). Beide Werte oder beide null.
+         */
+        put: operations["set_turbine_position_api_v1_turbines__turbine_id__position_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/turbines/{turbine_id}/telemetry": {
         parameters: {
             query?: never;
@@ -799,6 +819,22 @@ export interface components {
             /** Latest Received At */
             latest_received_at: string | null;
         };
+        /**
+         * TurbinePosition
+         * @description `PUT /turbines/{id}/position` (M12): both values, or both null to remove the position.
+         */
+        TurbinePosition: {
+            /**
+             * Latitude
+             * @description WGS84; null (mit longitude) entfernt
+             */
+            latitude: number | null;
+            /**
+             * Longitude
+             * @description WGS84; null (mit latitude) entfernt
+             */
+            longitude: number | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -968,6 +1004,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    set_turbine_position_api_v1_turbines__turbine_id__position_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turbine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurbinePosition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineDetail"];
+                };
+            };
+            /** @description Turbine unbekannt */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ungültige Position */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

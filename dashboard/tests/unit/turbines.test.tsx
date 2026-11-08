@@ -5,7 +5,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TurbinesView } from "@/components/TurbinesView";
 import type { TurbineDetail } from "@/lib/api";
-import { curveToCsv, EMPTY_FORM, parseCurve, parseDecimal, validateTurbineForm, type TurbineForm } from "@/lib/turbines";
+import {
+  curveToCsv,
+  EMPTY_FORM,
+  parseCurve,
+  parseDecimal,
+  parsePosition,
+  validateTurbineForm,
+  type TurbineForm,
+} from "@/lib/turbines";
 
 import { T1, TURBINES } from "../fixtures";
 
@@ -119,6 +127,14 @@ describe("turbine form helpers", () => {
     expect("errors" in result && result.errors[field]).toContain(message);
   });
 
+  it("parses a map position: both, none or an error", () => {
+    expect(parsePosition(" 54,0262 ", "8.8876")).toEqual({ value: { latitude: 54.0262, longitude: 8.8876 } });
+    expect(parsePosition("", " ")).toEqual({ value: null });
+    expect(parsePosition("54", "")).toEqual({
+      errors: { longitude: "Bitte auch die Länge angeben (oder beide Felder leer lassen)." },
+    });
+  });
+
   it("requires the curve to end at rated power", () => {
     const result = validateTurbineForm({ ...FORM, ratedPower: "3000" });
     expect("errors" in result && result.errors.curve).toContain("Nennleistung (3000 kW)");
@@ -129,7 +145,7 @@ function serve(post: (body: unknown) => Response) {
   const posted: unknown[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (init?.method === "POST") {
+    if (init?.method === "POST" || init?.method === "PUT") {
       const body: unknown = JSON.parse(String(init.body));
       posted.push(body);
       return post(body);
@@ -200,6 +216,28 @@ describe("turbines page", () => {
       },
     ]);
     expect(screen.getByLabelText(/^Name/)).toHaveValue("");
+  });
+
+  it("sets the map position of an existing turbine", async () => {
+    const { posted, fetchMock } = serve((body) => new Response(JSON.stringify({ ...DETAIL, ...(body as object) })));
+    show();
+    const table = await screen.findByRole("table");
+
+    const t4 = TURBINES.items[3]!;
+    expect(within(table).getAllByText("nicht auf der Karte")).toHaveLength(1);
+    await userEvent.click(within(table).getByRole("button", { name: `Position setzen für ${t4.name}` }));
+    const editor = screen.getByRole("form", { name: `Position von ${t4.name}` });
+    await userEvent.type(within(editor).getByLabelText(/Breite/), "54,0262");
+    await userEvent.click(within(editor).getByRole("button", { name: "Speichern" }));
+    expect(await within(editor).findByText(/auch die Länge/)).toBeInTheDocument();
+    expect(posted).toEqual([]);
+
+    await userEvent.type(within(editor).getByLabelText(/Länge/), "8,8876");
+    await userEvent.click(within(editor).getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(screen.queryByRole("form", { name: `Position von ${t4.name}` })).not.toBeInTheDocument());
+    expect(posted).toEqual([{ latitude: 54.0262, longitude: 8.8876 }]);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/turbines/${t4.id}/position`, expect.objectContaining({ method: "PUT" }));
   });
 
   it("shows a name conflict from the API at the name field", async () => {

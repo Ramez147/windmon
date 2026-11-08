@@ -1,47 +1,165 @@
 "use client";
 
-import { CheckCircle2, Plus } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { CheckCircle2, MapPin, Plus } from "lucide-react";
+import { Fragment, useId, useState, type FormEvent } from "react";
 import { useSWRConfig } from "swr";
 
 import { EmptyState, ErrorState, LightBadge, Skeleton, Tile, TimeStamp } from "@/components/ui";
-import { ApiError, apiPost, type Turbine, type TurbineDetail } from "@/lib/api";
+import { ApiError, apiPost, apiPut, type Turbine, type TurbineDetail } from "@/lib/api";
 import { useConfig } from "@/lib/config";
-import { fmtNumber } from "@/lib/format";
+import { fmtCoordinates, fmtNumber } from "@/lib/format";
 import { useTurbineDetail, useTurbines } from "@/lib/hooks";
 import {
   curveToCsv,
+  decimalText,
   EMPTY_FORM,
+  parsePosition,
   validateTurbineForm,
   type FormErrors,
   type FormField,
+  type Position,
+  type PositionErrors,
   type TurbineForm,
 } from "@/lib/turbines";
 
+function PositionEditor({ turbine, onDone }: { turbine: Turbine; onDone: () => void }) {
+  const { apiTimeoutMs } = useConfig();
+  const { mutate } = useSWRConfig();
+  const id = useId();
+  const [latitude, setLatitude] = useState(decimalText(turbine.latitude));
+  const [longitude, setLongitude] = useState(decimalText(turbine.longitude));
+  const [errors, setErrors] = useState<PositionErrors>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function save(position: Position | null) {
+    setSaving(true);
+    setFailure(null);
+    try {
+      await apiPut<TurbineDetail>(
+        `/turbines/${turbine.id}/position`,
+        position ?? { latitude: null, longitude: null },
+        apiTimeoutMs,
+      );
+    } catch (error) {
+      setFailure(error instanceof ApiError ? error.message : "Unbekannter Fehler beim Speichern.");
+      setSaving(false);
+      return;
+    }
+    await mutate("/turbines");
+    void mutate(`/turbines/${turbine.id}`);
+    onDone();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const result = parsePosition(latitude, longitude);
+    if ("errors" in result) {
+      setErrors(result.errors);
+      return;
+    }
+    void save(result.value);
+  }
+
+  const input = (name: "latitude" | "longitude", label: string, value: string, onChange: (v: string) => void) => (
+    <label className="field" htmlFor={`${id}-${name}`}>
+      {label}
+      <input
+        id={`${id}-${name}`}
+        value={value}
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder={name === "latitude" ? "z. B. 54,0262" : "z. B. 8,8876"}
+        aria-invalid={errors[name] ? true : undefined}
+        aria-describedby={errors[name] ? `${id}-${name}-error` : undefined}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setErrors((current) => ({ ...current, [name]: undefined }));
+        }}
+      />
+      {errors[name] ? <span id={`${id}-${name}-error`} className="field-error">{errors[name]}</span> : null}
+    </label>
+  );
+
+  return (
+    <form className="position-form" onSubmit={submit} noValidate aria-label={`Position von ${turbine.name}`}>
+      {input("latitude", "Breite (°)", latitude, setLatitude)}
+      {input("longitude", "Länge (°)", longitude, setLongitude)}
+      <div className="position-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          {saving ? "Speichert …" : "Speichern"}
+        </button>
+        {turbine.latitude != null ? (
+          <button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void save(null)}>
+            Position entfernen
+          </button>
+        ) : null}
+        <button type="button" className="btn btn-quiet" disabled={saving} onClick={onDone}>
+          Abbrechen
+        </button>
+      </div>
+      <p className="field-hint position-hint">
+        WGS84 in Dezimalgrad, Nord und Ost positiv. Koordinaten z. B. aus Google Maps (Rechtsklick auf den Ort).
+      </p>
+      {failure ? <p className="field-error" role="alert">{failure}</p> : null}
+    </form>
+  );
+}
+
 function TurbineTable({ turbines }: { turbines: Turbine[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
   if (!turbines.length) return <EmptyState>Noch keine Turbinen angelegt.</EmptyState>;
   return (
     <div className="table-wrap">
       <table>
-        <caption className="sr-only">Alle Turbinen mit Stammdaten und Status</caption>
+        <caption className="sr-only">Alle Turbinen mit Stammdaten, Position und Status</caption>
         <thead>
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Standort</th>
-            <th scope="col">Nennleistung</th>
+            <th scope="col" className="num">Nennleistung</th>
+            <th scope="col">Position</th>
             <th scope="col">Status</th>
             <th scope="col">Letzter Messwert</th>
           </tr>
         </thead>
         <tbody>
           {turbines.map((turbine) => (
-            <tr key={turbine.id}>
-              <td>{turbine.name}</td>
-              <td>{turbine.location}</td>
-              <td>{fmtNumber(turbine.rated_power_kw)} kW</td>
-              <td><LightBadge light={turbine.traffic_light} /></td>
-              <td><TimeStamp value={turbine.latest_sample_at} /></td>
-            </tr>
+            <Fragment key={turbine.id}>
+              <tr>
+                <th scope="row">{turbine.name}</th>
+                <td>{turbine.location}</td>
+                <td className="num">{fmtNumber(turbine.rated_power_kw)} kW</td>
+                <td>
+                  <span className="position-cell">
+                    {turbine.latitude != null && turbine.longitude != null ? (
+                      <span>{fmtCoordinates(turbine.latitude, turbine.longitude)}</span>
+                    ) : (
+                      <span className="muted">nicht auf der Karte</span>
+                    )}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      aria-expanded={editing === turbine.id}
+                      aria-label={`${turbine.latitude != null ? "Position ändern" : "Position setzen"} für ${turbine.name}`}
+                      onClick={() => setEditing(editing === turbine.id ? null : turbine.id)}
+                    >
+                      <MapPin size={14} aria-hidden="true" />
+                      {turbine.latitude != null ? "Ändern" : "Position setzen"}
+                    </button>
+                  </span>
+                </td>
+                <td><LightBadge light={turbine.traffic_light} /></td>
+                <td><TimeStamp value={turbine.latest_sample_at} /></td>
+              </tr>
+              {editing === turbine.id ? (
+                <tr className="edit-row">
+                  <td colSpan={6}>
+                    <PositionEditor turbine={turbine} onDone={() => setEditing(null)} />
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
           ))}
         </tbody>
       </table>

@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.turbines import TurbineCreate
+from app.schemas.turbines import TurbineCreate, TurbinePosition
 
 CURVE = [
     {"wind_speed_ms": 0, "power_kw": 0},
@@ -86,3 +86,19 @@ def test_coordinates_are_optional_and_accepted() -> None:
     assert TurbineCreate.model_validate(payload()).latitude is None
     turbine = TurbineCreate.model_validate(payload(latitude=54.0512, longitude=8.9569))
     assert (turbine.latitude, turbine.longitude) == (54.0512, 8.9569)
+
+
+def test_position_needs_both_values_in_range() -> None:
+    position = TurbinePosition.model_validate({"latitude": 54.0262, "longitude": 8.8876})
+    assert (position.latitude, position.longitude) == (54.0262, 8.8876)
+    cleared = TurbinePosition.model_validate({"latitude": None, "longitude": None})
+    assert (cleared.latitude, cleared.longitude) == (None, None)
+    for bad in (
+        {"latitude": 54.0},
+        {"latitude": 54.0, "longitude": None},
+        {"latitude": 91.0, "longitude": 8.0},
+        {"latitude": 54.0, "longitude": -181.0},
+        {"latitude": 54.0, "longitude": 8.0, "name": "x"},
+    ):
+        with pytest.raises(ValidationError):
+            TurbinePosition.model_validate(bad)

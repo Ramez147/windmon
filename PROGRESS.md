@@ -473,6 +473,31 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Das Mausrad zoomt die Karte, sobald der Zeiger darüber steht. Beim Scrollen der Seite kann das stören; Alternative wäre Zoom erst nach Klick in die Karte.
 - Gemockte Playwright-Tests für Marker und Popup fehlen (die Vitest-Tests ersetzen die Karte durch einen Stub).
 
+### M12b – Position bearbeiten, Power Curve und Design-Überarbeitung – umgesetzt (Branch `feature/turbine-management`)
+
+**Anlass:** Nord-1 fehlte auf der Karte, weil sie vor M12 per API ohne Koordinaten angelegt wurde und sich die Position nachträglich nicht setzen ließ. Außerdem wirkten die Power Curve und das Gesamtbild unruhig.
+
+**Umfang:**
+- **API:** `PUT /api/v1/turbines/{id}/position` setzt oder entfernt die Kartenposition (beide Werte oder beide `null`; 404/422). Nord-1 steht jetzt östlich von T4 (54,0250° N, 8,8876° O).
+- **Turbinen-Seite:** Spalte „Position“ mit „Position setzen“ / „Ändern“; Inline-Editor mit Prüfung wie beim Anlegen und „Position entfernen“. Die Übersicht verlinkt bei Turbinen ohne Koordinaten dorthin.
+- **Power Curve:**
+  - Soll-Kennlinie in neutraler Farbe; gestrichelte Toleranzgrenze (−12 %) statt eines symmetrischen ±-Bands über der Nennleistung.
+  - Punkte unter der Toleranz rot, gefilterte als graue Ringe.
+  - Legende mit Anzahl je Gruppe; Kennzahlen-Panel (Anteil bewertet, Anteil unter Toleranz, mittlere Abweichung, Filtergründe als Balken).
+  - Achsen begrenzt auf Nennleistung + 10 % und mindestens 25 m/s.
+- **Design (alle Seiten):**
+  - Neue Farb-Tokens (Grafit-Flächen, Blau als Interaktions-Akzent). Grün, Gelb und Rot sind nur noch Status.
+  - Ruhigere Navigation (Akzentbalken statt grüner Pille), Kopfzeile mit Markenzeichen.
+  - Seitenköpfe mit Kurzbeschreibung, Kacheltitel ohne Großbuchstaben.
+  - Filterleisten als Karte, weiche Status-Badges, einheitliche Felder (36 px) mit eigenem Pfeil, ruhigere Tabellen.
+  - Status-Balken in der Übersicht.
+- **Diagramme:** Alle Werteachsen zeigen deutsche Zahlen („2.000“ statt „2,000“; `charts/locale.ts`, zentral im `Chart`-Wrapper) und nutzen die App-Schrift. Die Kategorie-Palette wurde gegen die neue Kachelfläche geprüft (dataviz-Validator, alle Checks grün). Das Grau „nicht bewertet“ im hellen Modus wurde für 3:1 Kontrast abgedunkelt.
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 427 Tests, Simulator 52, Dashboard 75. Playwright (gemockt) 9 von 9 grün; ein Test fand das Filterfeld „Zeitraum“ doppelt, deshalb heißt die Kennzahlen-Kachel jetzt „Auswertung“.
+- Stack: Nord-1 über die neue Turbinen-Seite positioniert und auf der Karte sichtbar (auf einem Feld östlich von T4).
+- Im Browser in dunklem und hellem Design: Power Curve, Übersicht, Cockpit, Park-Vergleich, Messwerte, Pipeline und Turbinen. Keine Konsolenfehler.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
