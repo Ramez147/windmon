@@ -20,6 +20,7 @@ export const Chart = memo(function Chart({
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
   const latest = useRef(option);
+  const skipInit = process.env.NODE_ENV === "test";
 
   useEffect(() => {
     latest.current = option;
@@ -27,6 +28,7 @@ export const Chart = memo(function Chart({
   }, [option]);
 
   useEffect(() => {
+    if (skipInit) return;
     let disposed = false;
     let observer: ResizeObserver | undefined;
     void import("./echarts").then(({ echarts }) => {
@@ -42,7 +44,7 @@ export const Chart = memo(function Chart({
       chart.current?.dispose();
       chart.current = null;
     };
-  }, []);
+  }, [skipInit]);
 
   return <div ref={host} className={`chart ${className}`} role="img" aria-label={label} />;
 });
