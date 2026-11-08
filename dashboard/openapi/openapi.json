@@ -1,0 +1,1213 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WindMon API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Api V1 Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ingest/telemetry": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Ingest Telemetry",
+        "operationId": "ingest_telemetry_api_v1_ingest_telemetry_post",
+        "requestBody": {
+          "description": "Ein Telemetrie-Sample als JSON: turbine_id (UUID), timestamp (ISO-8601 mit Zeitzone), wind_speed_ms, active_power_kw, pitch_angle_deg, generator_temp_c, yaw_error_deg, status_flag.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Gültig, in die Queue telemetry.raw publiziert",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Ungültig, mit Fehlergrund in die DLQ geleitet"
+          },
+          "503": {
+            "description": "Broker nicht erreichbar"
+          }
+        }
+      }
+    },
+    "/api/v1/turbines": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "List Turbines",
+        "operationId": "list_turbines_api_v1_turbines_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/turbines/{turbine_id}/telemetry": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Turbine Telemetry",
+        "operationId": "turbine_telemetry_api_v1_turbines__turbine_id__telemetry_get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inklusive, ISO-8601",
+              "title": "From"
+            },
+            "description": "Inklusive, ISO-8601"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exklusive, ISO-8601",
+              "title": "To"
+            },
+            "description": "Exklusive, ISO-8601"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1000,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TelemetryBin_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/turbines/{turbine_id}/power-curve": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Turbine Power Curve",
+        "operationId": "turbine_power_curve_api_v1_turbines__turbine_id__power_curve_get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inklusive, ISO-8601",
+              "title": "From"
+            },
+            "description": "Inklusive, ISO-8601"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exklusive, ISO-8601",
+              "title": "To"
+            },
+            "description": "Exklusive, ISO-8601"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Neueste Bins im Zeitraum",
+              "default": 2000,
+              "title": "Limit"
+            },
+            "description": "Neueste Bins im Zeitraum"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerCurve"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "List Events",
+        "description": "Newest first.",
+        "operationId": "list_events_api_v1_events_get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Turbine Id"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Severity"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EventStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_EventSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Get Event",
+        "operationId": "get_event_api_v1_events__event_id__get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pipeline/status": {
+      "get": {
+        "tags": [
+          "pipeline"
+        ],
+        "summary": "Pipeline Status",
+        "operationId": "pipeline_status_api_v1_pipeline_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CurvePoint": {
+        "properties": {
+          "wind_speed_ms": {
+            "type": "number",
+            "title": "Wind Speed Ms"
+          },
+          "power_kw": {
+            "type": "number",
+            "title": "Power Kw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "wind_speed_ms",
+          "power_kw"
+        ],
+        "title": "CurvePoint"
+      },
+      "Diagnosis": {
+        "properties": {
+          "root_cause": {
+            "type": "string",
+            "title": "Root Cause"
+          },
+          "confidence_score": {
+            "type": "number",
+            "title": "Confidence Score"
+          },
+          "indicator_details": {
+            "type": "string",
+            "title": "Indicator Details"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root_cause",
+          "confidence_score",
+          "indicator_details",
+          "created_at"
+        ],
+        "title": "Diagnosis"
+      },
+      "EventDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "turbine_name": {
+            "type": "string",
+            "title": "Turbine Name"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "deviation_pct": {
+            "type": "number",
+            "title": "Deviation Pct",
+            "description": "Maximum des Fenster-Mittels über die Laufzeit"
+          },
+          "reopen_count": {
+            "type": "integer",
+            "title": "Reopen Count",
+            "description": "Wie oft das Event kurz unterbrochen war"
+          },
+          "diagnoses": {
+            "items": {
+              "$ref": "#/components/schemas/Diagnosis"
+            },
+            "type": "array",
+            "title": "Diagnoses",
+            "description": "Absteigend nach Konfidenz"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "turbine_id",
+          "turbine_name",
+          "start_time",
+          "end_time",
+          "status",
+          "severity",
+          "deviation_pct",
+          "reopen_count",
+          "diagnoses"
+        ],
+        "title": "EventDetail"
+      },
+      "EventStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "EventStatus"
+      },
+      "EventSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "turbine_name": {
+            "type": "string",
+            "title": "Turbine Name"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "deviation_pct": {
+            "type": "number",
+            "title": "Deviation Pct",
+            "description": "Maximum des Fenster-Mittels über die Laufzeit"
+          },
+          "reopen_count": {
+            "type": "integer",
+            "title": "Reopen Count",
+            "description": "Wie oft das Event kurz unterbrochen war"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "turbine_id",
+          "turbine_name",
+          "start_time",
+          "end_time",
+          "status",
+          "severity",
+          "deviation_pct",
+          "reopen_count"
+        ],
+        "title": "EventSummary"
+      },
+      "FilterReason": {
+        "type": "string",
+        "enum": [
+          "storm",
+          "low_wind",
+          "status",
+          "fault",
+          "insufficient_samples"
+        ],
+        "title": "FilterReason"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Page_EventSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[EventSummary]"
+      },
+      "Page_TelemetryBin_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryBin"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TelemetryBin]"
+      },
+      "PipelineStatus": {
+        "properties": {
+          "broker_available": {
+            "type": "boolean",
+            "title": "Broker Available"
+          },
+          "broker_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broker Error"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStatus"
+          },
+          "dead_letter_queue": {
+            "$ref": "#/components/schemas/QueueStatus"
+          },
+          "turbines": {
+            "items": {
+              "$ref": "#/components/schemas/TurbinePipeline"
+            },
+            "type": "array",
+            "title": "Turbines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "broker_available",
+          "broker_error",
+          "queue",
+          "dead_letter_queue",
+          "turbines"
+        ],
+        "title": "PipelineStatus"
+      },
+      "PowerCurve": {
+        "properties": {
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "reference": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "type": "array",
+            "title": "Reference"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PowerCurvePoint"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "True, wenn mehr Bins existieren als geliefert"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turbine_id",
+          "rated_power_kw",
+          "reference",
+          "points",
+          "truncated"
+        ],
+        "title": "PowerCurve"
+      },
+      "PowerCurvePoint": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "wind_speed_ms": {
+            "type": "number",
+            "title": "Wind Speed Ms"
+          },
+          "active_power_kw": {
+            "type": "number",
+            "title": "Active Power Kw"
+          },
+          "expected_power_kw": {
+            "type": "number",
+            "title": "Expected Power Kw"
+          },
+          "is_valid": {
+            "type": "boolean",
+            "title": "Is Valid"
+          },
+          "filter_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "wind_speed_ms",
+          "active_power_kw",
+          "expected_power_kw",
+          "is_valid",
+          "filter_reason",
+          "deviation_pct"
+        ],
+        "title": "PowerCurvePoint"
+      },
+      "QueueStatus": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "messages"
+        ],
+        "title": "QueueStatus"
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "Severity"
+      },
+      "StatusFlag": {
+        "type": "string",
+        "enum": [
+          "OPERATING",
+          "STOPPED",
+          "MAINTENANCE",
+          "CURTAILED",
+          "FAULT"
+        ],
+        "title": "StatusFlag"
+      },
+      "TelemetryBin": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "wind_speed_ms": {
+            "type": "number",
+            "title": "Wind Speed Ms"
+          },
+          "active_power_kw": {
+            "type": "number",
+            "title": "Active Power Kw"
+          },
+          "pitch_angle_deg": {
+            "type": "number",
+            "title": "Pitch Angle Deg"
+          },
+          "generator_temp_c": {
+            "type": "number",
+            "title": "Generator Temp C"
+          },
+          "yaw_error_deg": {
+            "type": "number",
+            "title": "Yaw Error Deg"
+          },
+          "status_flag": {
+            "$ref": "#/components/schemas/StatusFlag"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          },
+          "is_valid": {
+            "type": "boolean",
+            "title": "Is Valid"
+          },
+          "filter_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviation Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "wind_speed_ms",
+          "active_power_kw",
+          "pitch_angle_deg",
+          "generator_temp_c",
+          "yaw_error_deg",
+          "status_flag",
+          "sample_count",
+          "is_valid",
+          "filter_reason",
+          "deviation_pct"
+        ],
+        "title": "TelemetryBin"
+      },
+      "TrafficLight": {
+        "type": "string",
+        "enum": [
+          "green",
+          "yellow",
+          "red",
+          "grey"
+        ],
+        "title": "TrafficLight"
+      },
+      "TurbineList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TurbineOverview"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "backfill_running": {
+            "type": "boolean",
+            "title": "Backfill Running",
+            "description": "Simulator spielt noch Historie ein; 'grey' ist dann erwartet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "backfill_running"
+        ],
+        "title": "TurbineList"
+      },
+      "TurbineOverview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "traffic_light": {
+            "$ref": "#/components/schemas/TrafficLight"
+          },
+          "latest_sample_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sample At",
+            "description": "Event-Time des letzten Samples"
+          },
+          "latest_received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Received At"
+          },
+          "latest_bin_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Bin At"
+          },
+          "current_deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Deviation Pct",
+            "description": "Letzter bewertbarer Bin"
+          },
+          "open_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "location",
+          "rated_power_kw",
+          "traffic_light",
+          "latest_sample_at",
+          "latest_received_at",
+          "latest_bin_at",
+          "current_deviation_pct",
+          "open_event"
+        ],
+        "title": "TurbineOverview"
+      },
+      "TurbinePipeline": {
+        "properties": {
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "latest_bin_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Bin At"
+          },
+          "latest_received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Received At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turbine_id",
+          "name",
+          "latest_bin_at",
+          "latest_received_at"
+        ],
+        "title": "TurbinePipeline"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

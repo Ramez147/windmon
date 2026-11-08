@@ -317,6 +317,60 @@
   5. Antwortzeiten (20 Aufrufe, voller Datenbestand): power-curve (1.153 Bins, 235 KB) p50 29 ms / p95 47 ms; events p50 13 ms / p95 28 ms; turbines p50 10 ms / p95 22 ms.
   6. Frischer Stack ohne Daten bzw. mitten im Backfill: Alle 4 Seiten rendern (Backfill-Hinweis, graue Ampeln, „Keine Events“, Teil-Power-Curve); kein Absturz.
 
+### M7b – Next.js-Dashboard – in Arbeit (Übergabe)
+
+Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand**: Er wurde gepusht, um auf einem anderen Rechner weiterzuarbeiten. Auf dem alten Rechner war kein Platz mehr (C: voll, Docker-Absturz, beschädigter Build-Cache).
+
+**Ausgangslage:**
+- Basis ist M7. Das im Auftrag erwähnte M8 mit Tag `streamlit-mvp` gab es nicht. Der Nutzer entschied „M7 als Basis nehmen“; es wurde **kein Tag** gesetzt.
+- `smoke_test.sh`, `check_env.py`, `DEMO.md`, `ARCHITEKTUR.md` und `TRACEABILITY.md` sind direkt für Next.js entstanden.
+- Backend, Simulator und API sind **unverändert**. API-Änderungen (Felder, CORS, Endpunkte) und Backend-Fixes nur nach Rücksprache.
+
+**Fertig (geschrieben, teilweise geprüft):**
+- **Dashboard** `dashboard/`:
+  - Next.js 16.4.5, React 19.3.1, TypeScript 5.9 strict, SWR 2.5.1, ECharts 6.1 (modular, dynamischer Import), lucide-react, Inter.
+  - Vier Seiten `/`, `/power-curve`, `/events` mit `/events/[id]`, `/pipeline`, dazu Healthcheck `/healthz`.
+  - API-Typen aus `openapi/openapi.json` per openapi-typescript (`npm run gen:api`, Prüfung mit `check:api`).
+- **Einstellungen zur Laufzeit:** Das Root-Layout (`force-dynamic`) liest `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT` und `SEVERITY_HIGH_PCT` pro Anfrage. Der Nachweis ist `scripts/test_runtime_config.sh`.
+- **Compose:**
+  - `dashboard` ist ein Standalone-Build (non-root, intern :3000, kein `env_file`). Port 8501 ist entfernt.
+  - Im Profil `dev`: `web-tests` (Lint, tsc, API-Typen, Vitest) und `web-e2e` (Playwright-Image).
+- **Gateway:**
+  - `/` geht zum Dashboard, `/api/` unverändert zum Backend.
+  - `/_next/static` ist immutable gecacht, HTML und API haben `no-store`.
+  - Docker-DNS-Resolver, damit neu gestartete Container erreichbar bleiben. Die WebSocket-Konfiguration ist entfernt.
+- **CI:** Node-Job (Cache, Lint, Typecheck, `check:api`, Vitest, Build, Playwright gemockt) und Schema-Diff im Backend-Job.
+- **Skripte:** `check.sh` (inkl. `check_env.py` und Dashboard), `smoke_test.sh [--fresh]`, `fresh_clone_test.sh`, `export_openapi.py`.
+- **Doku:** README, DEMO.md, ARCHITEKTUR.md (Begründung des Wechsels), TRACEABILITY.md, SPEC §2/§8/§12, CLAUDE.md.
+- **Zuletzt grün:** Vitest (32 Tests), `tsc --noEmit`, ESLint. Screenshots der Übersicht wurden gezeigt; vom Nutzer kamen noch keine Design-Korrekturen.
+
+**Offen (in dieser Reihenfolge):**
+1. Gemockte Playwright-Tests: `docker compose --profile dev run --rm --build web-e2e npx playwright test --project=mocked`. Sie liefen noch nie bis zum Ende durch; Fehler sind zu beheben.
+2. `bash scripts/check.sh` muss grün sein. Backend und Simulator sind unverändert und müssen grün bleiben.
+3. Frischer Stack (`docker compose down -v`, dann `up -d --build --wait`) mit vollem Backfill, danach:
+   1. Alle 4 Seiten über :8080, Screenshots Desktop und 360 px, keine Konsolenfehler.
+   2. Backend 30 s stoppen: Fehler erscheint, Selbstheilung ohne Neuladen.
+   3. Dashboard-Container neu starten, zuerst die Events-Seite öffnen, Kaltstart bis zur Anzeige messen.
+   4. grep-Nachweis in Code und laufendem Container: keine DB-Pakete, keine DB-Variablen.
+   5. Lighthouse (Performance, Accessibility) für Übersicht und Power Curve.
+   6. Antwortzeiten der Seiten mit vollem Datenbestand und Bundle-Größe je Seite.
+   7. `scripts/test_runtime_config.sh`, `scripts/smoke_test.sh` und `scripts/fresh_clone_test.sh` grün.
+4. Messwerte hier eintragen.
+5. Commit, Push, CI-Ergebnis mit Screenshots an den Nutzer, dann **auf sein Merge-Okay warten**. Nicht selbst mergen.
+
+**Befund DLQ (nur Bericht, Backend nicht geändert):**
+- Die 5.576 Nachrichten in `telemetry.dlq` entsprechen genau `published malformed=5576` des Simulators. Alle stammen von `ingestion`: 1.901 unbekannte Turbine, 1.879 fehlender Timestamp, 1.796 Wind außerhalb des Bereichs. Keine gültige Nachricht ist darunter.
+- Das ist beabsichtigt (`SIM_MALFORMED_RATE=0.02`, zusätzliche Nachrichten).
+- Die DLQ hat weder Consumer noch TTL und wächst im Live-Betrieb um etwa 690 Nachrichten pro Tag.
+- Vorschlag, umzusetzen erst nach Freigabe: `x-message-ttl` oder `x-max-length` auf der DLQ, oder die Rate senken bzw. nur für die Demo aktivieren.
+
+**Mögliche nächste Schritte (die API liefert dafür heute keine Daten):**
+- Turbinen-Koordinaten für einen echten Lageplan
+- Leistung in MW, Ertrag, Wetterdaten
+- Eigener Status für Simulator und Analyse in `pipeline/status`
+- Schwellen über die API statt über die Dashboard-Umgebung
+- Kurzursache direkt in der Event-Liste; das Dashboard lädt sie heute einzeln über `events/{id}`
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
@@ -332,7 +386,7 @@
 - Anzahl der Böen pro Tag („mehrmals täglich“): Wert in M6 festlegen und hier eintragen.
 - T4: Modell für den Leistungsverlust durch ~8° Pitch-Fehlstellung (M6), als Demo-Annahme dokumentieren.
 - Dashboard-Refresh-Intervall (M7).
-- GitHub-Remote: kommt später, bis dahin nur lokale Commits. CI läuft erst nach einem Push.
+- GitHub-Remote: `origin` (https://github.com/Ramez147/windmon.git), `main` steht dort auf M7.
 - **Beobachtung für M5/M6:** `MIN_EXPECTED_POWER_PCT=5` ist im steilen Kennlinienbereich um 4 m/s empfindlich für Fehlalarme. 5 % Nennleistung (100 kW) werden genau bei 4 m/s erreicht, Bins mit mittlerem Wind < 4 m/s sind also nicht bewertbar. Treten im Stack Fehlalarme auf, kann der Wert auf 10 angehoben werden. Vorerst keine Änderung.
 
 ## Entscheidungen

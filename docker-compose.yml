@@ -3,8 +3,8 @@ name: windmon
 # Healthchecks: generous start_period (300 s) because Python services can take minutes to
 # start on a busy Docker VM (observed after image builds); start_interval probes every
 # 1-2 s, so healthy containers are still detected immediately.
-# Exposed to the host: gateway 8080, dashboard 8501, RabbitMQ management 15672.
-# Postgres, AMQP and the backend are reachable only inside the compose network.
+# Exposed to the host: gateway 8080, RabbitMQ management 15672.
+# Postgres, AMQP, the backend and the dashboard are reachable only inside the compose network.
 
 x-backend-build: &backend-build
   context: .
@@ -135,24 +135,24 @@ services:
       dockerfile: dashboard/Dockerfile
       target: runtime
     image: windmon-dashboard
-    # Deliberately no env_file: the dashboard must not see database credentials
+    # Deliberately no env_file: the dashboard must not see database credentials.
+    # All values are read at runtime (see dashboard/src/app/layout.tsx).
     environment:
-      API_BASE_URL: http://backend:8000
       DASHBOARD_REFRESH_S: ${DASHBOARD_REFRESH_S:-15}
-      DASHBOARD_CACHE_TTL_S: ${DASHBOARD_CACHE_TTL_S:-5}
       DASHBOARD_API_TIMEOUT_S: ${DASHBOARD_API_TIMEOUT_S:-5}
+      DEVIATION_THRESHOLD_PCT: ${DEVIATION_THRESHOLD_PCT:-12}
+      SEVERITY_MEDIUM_PCT: ${SEVERITY_MEDIUM_PCT:-20}
+      SEVERITY_HIGH_PCT: ${SEVERITY_HIGH_PCT:-35}
     restart: unless-stopped
-    ports:
-      - "${DASHBOARD_HOST_PORT:-8501}:8501"
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
       test:
         - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 10s
       timeout: 5s
       retries: 3
@@ -196,15 +196,25 @@ services:
       rabbitmq:
         condition: service_healthy
 
-  dash-tests:
+  # Dev-only: ESLint, tsc, Vitest and the API type check
+  web-tests:
     profiles: ["dev"]
     build:
       context: .
       dockerfile: dashboard/Dockerfile
       target: dev
     image: windmon-dashboard-dev
+
+  # Dev-only: Playwright (mocked API by default; E2E_BASE_URL=http://gateway for the stack)
+  web-e2e:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+      target: e2e
+    image: windmon-dashboard-e2e
     volumes:
-      - ./dashboard:/app
+      - ./dashboard/test-results:/app/test-results
 
   sim-tests:
     profiles: ["dev"]

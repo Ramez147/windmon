@@ -1,0 +1,103 @@
+"use client";
+
+import { Activity, Gauge, LineChart, Moon, Siren, Sun, Wind } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSyncExternalStore, type ReactNode } from "react";
+
+import { TimeStamp } from "@/components/ui";
+import { useHealth, useTurbines } from "@/lib/hooks";
+import { latestSample } from "@/lib/park";
+import { useTheme } from "@/lib/theme";
+
+const NAV = [
+  { href: "/", label: "Übersicht", icon: Gauge },
+  { href: "/power-curve", label: "Power Curve", icon: LineChart },
+  { href: "/events", label: "Events & Diagnose", icon: Siren },
+  { href: "/pipeline", label: "Pipeline", icon: Activity },
+];
+
+function subscribeClock(onTick: () => void) {
+  const timer = setInterval(onTick, 1_000);
+  return () => clearInterval(timer);
+}
+
+const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
+
+function Clock() {
+  // null on the server: the local time is only known in the browser
+  const minute = useSyncExternalStore<number | null>(subscribeClock, minuteNow, () => null);
+  if (minute === null) return <span aria-hidden="true">&nbsp;</span>;
+  const now = new Date(minute);
+  return (
+    <span>
+      {now.toLocaleDateString("de-DE")}{" "}
+      {now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
+    </span>
+  );
+}
+
+function Connection() {
+  const { data, error, isLoading } = useHealth();
+  const connected = Boolean(data) && !error;
+  const text = isLoading && !data ? "prüfe …" : connected ? "verbunden" : "getrennt";
+  return (
+    <span className="conn" role="status" aria-label={`Verbindung zur API: ${text}`}>
+      <span className={`dot ${connected ? "on" : isLoading ? "" : "off"}`} aria-hidden="true" />
+      {text}
+    </span>
+  );
+}
+
+function DataFreshness() {
+  const { data } = useTurbines();
+  return (
+    <span>
+      Datenstand: <TimeStamp value={data ? latestSample(data.items) : null} />
+    </span>
+  );
+}
+
+function ThemeToggle() {
+  const { theme, toggle } = useTheme();
+  const label = theme === "dark" ? "Helles Design aktivieren" : "Dunkles Design aktivieren";
+  return (
+    <button type="button" className="icon-btn" onClick={toggle} aria-label={label} title={label}>
+      {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+    </button>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <Link href="/" className="brand" aria-label="WindMon, zur Übersicht">
+          <Wind size={22} aria-hidden="true" /> WindMon
+        </Link>
+        <div className="topbar-right">
+          <DataFreshness />
+          <Connection />
+          <Clock />
+          <ThemeToggle />
+        </div>
+      </header>
+      <nav className="sidenav" aria-label="Hauptnavigation">
+        <ul>
+          {NAV.map(({ href, label, icon: Icon }) => {
+            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            return (
+              <li key={href}>
+                <Link href={href} aria-current={active ? "page" : undefined}>
+                  <Icon size={17} aria-hidden="true" /> {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <main className="content">{children}</main>
+    </div>
+  );
+}

@@ -10,7 +10,7 @@ Full spec: `SPEC.md` – the **single source of truth** (all planning decisions 
 - DB, RabbitMQ, FastAPI, Celery are thin adapters around the domain code.
 - Never invent domain values. Every threshold comes from `Settings` (`.env`); add new variables to `.env.example` with a German comment when first used.
 - Language: code, identifiers, comments, commit messages in English; UI texts, diagnosis texts, README in German.
-- Commit locally only (no remote yet).
+- Remote: `origin` (GitHub). Push only when the user asks; dashboard rewrite lives on `feature/nextjs-dashboard`, merge only after the user's okay.
 
 ## Commands
 ```bash
@@ -21,7 +21,11 @@ docker compose down               # stop (add -v to drop volumes)
 bash scripts/check.sh             # backend + simulator: ruff, format check, mypy, pytest
 bash scripts/check.sh -m "not integration"   # extra args go to backend pytest
 docker compose --profile dev run --rm sim-tests pytest   # simulator tests only
-docker compose --profile dev run --rm dash-tests pytest  # dashboard tests only (AppTest)
+docker compose --profile dev run --rm --build web-tests   # dashboard: eslint, tsc, API types, vitest
+docker compose --profile dev run --rm --build web-e2e npx playwright test --project=mocked  # browser tests, mocked API
+bash scripts/smoke_test.sh [--fresh]   # stack smoke test incl. Playwright stack run (--fresh = down -v first)
+bash scripts/test_runtime_config.sh    # same dashboard image, two DASHBOARD_REFRESH_S values, no rebuild
+python scripts/export_openapi.py       # refresh dashboard/openapi/openapi.json after API changes, then `npm run gen:api`
 # UI: http://localhost:8080 (gateway), API docs: http://localhost:8080/api/docs
 docker compose logs -f simulator ingestion   # backfill progress / ingestion totals
 docker compose logs -f worker beat           # aggregation runs, analysis stub
@@ -44,7 +48,7 @@ Integration tests share one DB per session: assert on deltas or unique keys, not
 ## Architecture (short)
 Simulator → RabbitMQ (`telemetry` → `telemetry.raw`, DLX `telemetry.dlx` → `telemetry.dlq`) → ingestion consumer → `raw_telemetry`.
 Celery beat → aggregate closed 10-min bins (event-time watermark) → `telemetry_data` → analyzer → `underperformance_event` → diagnostics → `diagnostic_log`.
-Dashboard (Streamlit, `dashboard/windmon_dashboard`) → Nginx gateway (:8080) → FastAPI (`/api/v1`) → Postgres. The dashboard never touches the DB and gets no DB env vars.
+Browser → Nginx gateway (:8080): `/` → dashboard (Next.js, `dashboard/src`, internal :3000), `/api/` → FastAPI (`/api/v1`) → Postgres. The browser calls the API same-origin (no CORS). The dashboard never touches the DB, gets no DB env vars and has no DB packages. Runtime settings are read per request in the root layout (no `NEXT_PUBLIC_*`). Dev images copy sources (no bind mount): pass `--build` after edits. API types (`src/lib/api-types.ts`) are generated; CI fails if stale.
 
 ## Layout
 - `backend/app/core` – config (`Settings`, `get_settings()`), logging, `db.py` (engine, retry), `enums.py`
