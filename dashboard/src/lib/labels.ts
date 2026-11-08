@@ -1,4 +1,4 @@
-import type { EventStatus, FilterReason, Severity, TrafficLight } from "./api";
+import type { ComponentStatus, EventStatus, FilterReason, LossCause, Severity, TimeCategory, TrafficLight } from "./api";
 
 export const LIGHT: Record<TrafficLight, { label: string; short: string }> = {
   green: { label: "Normalbetrieb", short: "Normal" },
@@ -43,4 +43,39 @@ export const EXPLANATIONS: Record<string, { meaning: string; action: string }> =
     meaning: "Die Unterleistung ist eindeutig, aber keine der hinterlegten Regeln erklärt sie.",
     action: "Anlage vor Ort prüfen und die Messwerte oben als Ausgangspunkt nutzen.",
   },
+};
+
+/** IEC 61400-26-1 time categories (M11), in display order. */
+export const TIME_CATEGORY: Record<TimeCategory, string> = {
+  full_performance: "Volle Leistung",
+  partial_performance: "Teilleistung (Unterleistung)",
+  out_of_environmental_spec: "Außerhalb Umweltspezifikation",
+  curtailment: "Abregelung",
+  planned_maintenance: "Geplante Wartung",
+  forced_outage: "Störung",
+  other_stop: "Sonstiger Stillstand",
+};
+
+export const LOSS_CAUSE: Record<LossCause, string> = {
+  forced_outage: "Störung",
+  planned_maintenance: "Geplante Wartung",
+  curtailment: "Abregelung",
+  other_stop: "Sonstiger Stillstand",
+  underperformance: "Unterleistung",
+};
+
+export const COMPONENT_STATUS: Record<ComponentStatus, string> = {
+  ok: "In Ordnung",
+  warning: "Warnung",
+  critical: "Befund",
+  unknown: "Keine Daten",
+};
+
+export const COMPONENT: Record<string, string> = {
+  blades: "Rotorblätter",
+  pitch: "Pitchsystem",
+  yaw: "Gierantrieb",
+  main_bearing: "Hauptlager",
+  gearbox: "Getriebe",
+  generator: "Generator",
 };

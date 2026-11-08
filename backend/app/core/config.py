@@ -103,6 +103,13 @@ class Settings(BaseSettings):
     # GET /park/daily (M10): default and maximum range in days
     park_daily_default_days: int = Field(default=8, ge=1)
     park_daily_max_days: int = Field(default=31, ge=1)
+    # GET /turbines/{id}/insights (M11): default and maximum range in days
+    insights_default_days: int = Field(default=8, ge=1)
+    insights_max_days: int = Field(default=31, ge=1)
+    # Component temperature warning limits for the cockpit (M11, demo assumptions);
+    # the generator uses diag_gen_temp_max_c
+    temp_warn_main_bearing_c: float = 60.0
+    temp_warn_gearbox_oil_c: float = 70.0
 
     # Celery
     celery_worker_concurrency: int = 2

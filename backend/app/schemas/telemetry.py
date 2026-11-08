@@ -118,6 +118,8 @@ class TelemetryMessage(BaseModel):
     wind_direction_deg: float | None = None
     rotor_speed_rpm: float | None = None
     ambient_temp_c: float | None = None
+    main_bearing_temp_c: float | None = None
+    gearbox_oil_temp_c: float | None = None
 
     @field_validator("turbine_id")
     @classmethod
@@ -203,6 +205,15 @@ class TelemetryMessage(BaseModel):
             return None
         limits = _context(info).limits
         return _check_range(value, limits.ambient_temp_min_c, limits.ambient_temp_max_c)
+
+    @field_validator("main_bearing_temp_c", "gearbox_oil_temp_c")
+    @classmethod
+    def _component_temp_range(cls, value: float | None, info: ValidationInfo) -> float | None:
+        """Component temperatures share the generator sensor range (M11)."""
+        if value is None:
+            return None
+        limits = _context(info).limits
+        return _check_range(value, limits.generator_temp_min_c, limits.generator_temp_max_c)
 
 
 def _format_errors(exc: ValidationError) -> list[str]:

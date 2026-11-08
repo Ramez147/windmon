@@ -22,6 +22,10 @@ export type TurbineCreate = Schemas["TurbineCreate"];
 export type TurbineDetail = Schemas["TurbineDetail"];
 export type TelemetryBin = Schemas["TelemetryBin"];
 export type ParkDaily = Schemas["ParkDaily"];
+export type TurbineInsights = Schemas["TurbineInsights"];
+export type TimeCategory = Schemas["TimeCategory"];
+export type LossCause = Schemas["LossCause"];
+export type ComponentStatus = Schemas["ComponentStatus"];
 
 /** A failed API call with a German message that can be shown to the user. */
 export class ApiError extends Error {

@@ -11,7 +11,9 @@ import {
   windRose,
 } from "@/lib/measurements";
 
-import { bin, PARK_DAILY } from "../fixtures";
+import { categoryShares, heatCells, insightDays, temperaturesNow } from "@/lib/insights";
+
+import { bin, INSIGHTS, PARK_DAILY } from "../fixtures";
 
 describe("wind rose", () => {
   it("centres sector 0 on north", () => {
@@ -88,6 +90,27 @@ describe("park totals", () => {
       [0, 0, 0.5],
       [1, 0, 1],
       [1, 1, 20],
+    ]);
+  });
+});
+
+describe("cockpit helpers", () => {
+  it("orders time categories fixed and computes shares", () => {
+    const shares = categoryShares(INSIGHTS);
+    expect(shares.map((s) => s.category)).toEqual(["full_performance", "out_of_environmental_spec", "forced_outage"]);
+    expect(shares[0]?.pct).toBeCloseTo(75);
+  });
+
+  it("pairs the latest temperatures with their limits", () => {
+    const temps = temperaturesNow(INSIGHTS);
+    expect(temps.find((t) => t.key === "gearbox")).toMatchObject({ value: 71.3, limit: 70 });
+    expect(temps.find((t) => t.key === "ambient")?.limit).toBeNull();
+  });
+
+  it("maps heatmap cells to hour and day index, skipping unassessable hours", () => {
+    expect(heatCells(INSIGHTS, insightDays(INSIGHTS))).toEqual([
+      [0, 0, 50],
+      [6, 1, 0],
     ]);
   });
 });

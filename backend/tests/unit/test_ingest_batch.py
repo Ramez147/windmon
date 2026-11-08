@@ -63,6 +63,8 @@ def test_valid_messages_become_raw_telemetry_rows() -> None:
             "wind_direction_deg": None,
             "rotor_speed_rpm": None,
             "ambient_temp_c": None,
+            "main_bearing_temp_c": None,
+            "gearbox_oil_temp_c": None,
         }
     ]
 

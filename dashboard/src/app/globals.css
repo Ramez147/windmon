@@ -199,6 +199,36 @@ tbody th { text-transform: none; letter-spacing: normal; font-size: 14px; color:
 .chart-stack { height: 900px; }
 .chart-rose { height: 400px; }
 .chart-heat { height: 300px; }
+.chart-gauge { height: 200px; }
+.chart-donut { height: 220px; }
+.chart-trend { height: 300px; }
+
+/* --- cockpit (M11) ----------------------------------------------------- */
+.facts { font-size: 13px; margin-top: 8px; }
+.muted { color: var(--muted); font-weight: 400; }
+.filters-link { align-self: end; padding: 8px 0; font-size: 13px; }
+.donut-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.legend-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.legend-list li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.nacelle svg { width: 100%; height: auto; max-height: 230px; display: block; }
+.nacelle-frame { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: 0.7; }
+.nacelle-frame .shaft { stroke-width: 4; }
+.nacelle-frame .blade { stroke-width: 6; stroke-linecap: round; }
+.node circle { stroke: var(--tile); stroke-width: 2; }
+.node-ok circle { fill: var(--green); }
+.node-warning circle { fill: var(--yellow); }
+.node-critical circle { fill: var(--red); }
+.node-unknown circle { fill: var(--grey); }
+.node-symbol { fill: var(--tile); font-size: 12px; font-weight: 800; }
+.node-label { fill: var(--text); font-size: 11px; font-weight: 600; }
+.component-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.component-list li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; }
+.component-badge { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 12px; color: var(--tile); background: var(--grey); }
+.component-ok .component-badge { background: var(--green); }
+.component-warning .component-badge { background: var(--yellow); }
+.component-critical .component-badge { background: var(--red); }
+.component-reason { display: block; color: var(--muted); font-size: 12px; }
 
 /* --- diagnosis --------------------------------------------------------- */
 .cause { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--tile-2); }

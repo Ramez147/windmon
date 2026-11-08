@@ -1,5 +1,5 @@
 // Only the modules we use, loaded on demand, to keep the page bundles small.
-import { BarChart, GaugeChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
+import { BarChart, GaugeChart, HeatmapChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
 import {
   AxisPointerComponent,
   DataZoomComponent,
@@ -17,6 +17,7 @@ import { CanvasRenderer } from "echarts/renderers";
 echarts.use([
   BarChart,
   HeatmapChart,
+  PieChart,
   AxisPointerComponent,
   DataZoomComponent,
   MarkLineComponent,

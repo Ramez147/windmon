@@ -12,6 +12,7 @@ import {
   type TelemetryPage,
   type ParkDaily,
   type TurbineDetail,
+  type TurbineInsights,
   type TurbineList,
 } from "./api";
 import { useConfig } from "./config";
@@ -58,6 +59,10 @@ export const useTurbineDetail = (turbineId: string | null) =>
 
 /** Daily park statistics; `from` = null uses the backend default range. */
 export const useParkDaily = (from: string | null) => usePolled<ParkDaily>(`/park/daily${query({ from })}`);
+
+/** Cockpit figures of one turbine (M11). */
+export const useInsights = (turbineId: string | null, from: string | null) =>
+  usePolled<TurbineInsights>(turbineId ? `/turbines/${turbineId}/insights${query({ from })}` : null);
 
 export const usePipeline = () => usePolled<PipelineStatus>("/pipeline/status");
 

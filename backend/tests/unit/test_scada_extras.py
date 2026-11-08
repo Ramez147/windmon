@@ -140,3 +140,29 @@ def test_bin_averages_only_samples_that_carry_the_value() -> None:
 
     assert result is not None
     assert result.rotor_speed_rpm == pytest.approx(12.0)
+
+
+# --- component temperatures (M11) --------------------------------------------
+
+
+def test_component_temperatures_are_optional_and_accepted() -> None:
+    assert validate(payload()).gearbox_oil_temp_c is None
+    message = validate(payload(main_bearing_temp_c=41.5, gearbox_oil_temp_c=68.0))
+    assert (message.main_bearing_temp_c, message.gearbox_oil_temp_c) == (41.5, 68.0)
+
+
+@pytest.mark.parametrize("field", ["main_bearing_temp_c", "gearbox_oil_temp_c"])
+@pytest.mark.parametrize("value", [-40.1, 200.1])
+def test_component_temperatures_use_the_generator_range(field: str, value: float) -> None:
+    assert field in reasons_for(payload(**{field: value}))
+
+
+def test_bin_averages_component_temperatures_present_only() -> None:
+    samples = [
+        sample(i, main_bearing_temp_c=40.0 + (i % 2), gearbox_oil_temp_c=None if i < 30 else 70.0)
+        for i in range(60)
+    ]
+    result = aggregate_bin(samples[0].timestamp, samples, LIMITS, CONFIG)
+    assert result is not None
+    assert result.main_bearing_temp_c == pytest.approx(40.5)
+    assert result.gearbox_oil_temp_c == pytest.approx(70.0)

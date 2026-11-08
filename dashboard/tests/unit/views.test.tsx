@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CockpitView } from "@/components/CockpitView";
 import { EventDetailView } from "@/components/EventDetailView";
 import { EventsView } from "@/components/EventsView";
 import { OverviewView } from "@/components/OverviewView";
@@ -16,6 +17,7 @@ import {
   EVENT_DETAIL,
   EVENT_ID,
   EVENTS,
+  INSIGHTS,
   NO_EVENTS,
   PARK_DAILY,
   PIPELINE,
@@ -76,6 +78,7 @@ describe("every view reports a failing API with a retry button", () => {
     ["pipeline", <PipelineView key="l" />],
     ["measurements", <MeasurementsView key="m" />],
     ["park", <ParkView key="k" />],
+    ["cockpit", <CockpitView key="c" />],
   ];
 
   it.each(views)("%s", async (_name, view) => {
@@ -275,5 +278,28 @@ describe("park comparison", () => {
 
   it("requests whole UTC days", () => {
     expect(rangeStart(8, Date.parse("2026-11-08T13:20:00Z"))).toBe("2026-11-01T00:00:00.000Z");
+  });
+});
+
+describe("cockpit", () => {
+  it("shows power, temperatures, components and IEC shares of the selected turbine", async () => {
+    searchParams.current = new URLSearchParams({ turbine: TURBINES.items[0]?.id ?? "" });
+    const fetchMock = serve({ "/turbines": TURBINES, [`/turbines/${TURBINES.items[0]?.id}/insights`]: INSIGHTS });
+    show(<CockpitView />);
+
+    expect(await screen.findByText("Energieverluste nach Ursache")).toBeInTheDocument();
+    expect(screen.getByText("13,4 U/min")).toBeInTheDocument();
+    expect(screen.getByText("71,3 °C")).toBeInTheDocument();
+    expect(screen.getByText("Getriebe: Maximum 72,0 °C über der Warngrenze 70 °C.")).toBeInTheDocument();
+    expect(screen.getByText("Volle Leistung")).toBeInTheDocument();
+    expect(screen.getByText("75 %")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Störung/ })).toHaveTextContent("2,40");
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/turbines/${TURBINES.items[0]?.id}/insights?from=`);
+  });
+
+  it("says so when the turbine has no bins yet", async () => {
+    serve({ "/turbines": TURBINES, "/turbines/": { ...INSIGHTS, latest: null } });
+    show(<CockpitView />);
+    expect(await screen.findByText(/noch keine 10-Minuten-Werte/)).toBeInTheDocument();
   });
 });

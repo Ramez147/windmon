@@ -52,6 +52,8 @@ class AggregatedBin:
     wind_direction_deg: float | None = None
     rotor_speed_rpm: float | None = None
     ambient_temp_c: float | None = None
+    main_bearing_temp_c: float | None = None
+    gearbox_oil_temp_c: float | None = None
 
 
 def bin_start(ts: datetime, bin_size_s: int) -> datetime:
@@ -120,6 +122,8 @@ def _build(
         ),
         rotor_speed_rpm=_mean_present(s.rotor_speed_rpm for s in samples),
         ambient_temp_c=_mean_present(s.ambient_temp_c for s in samples),
+        main_bearing_temp_c=_mean_present(s.main_bearing_temp_c for s in samples),
+        gearbox_oil_temp_c=_mean_present(s.gearbox_oil_temp_c for s in samples),
     )
 
 

@@ -39,6 +39,8 @@ class RawSample:
     wind_direction_deg: float | None = None
     rotor_speed_rpm: float | None = None
     ambient_temp_c: float | None = None
+    main_bearing_temp_c: float | None = None
+    gearbox_oil_temp_c: float | None = None
 
 
 def filter_reason(sample: RawSample, limits: TurbineLimits) -> FilterReason | None:

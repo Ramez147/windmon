@@ -90,6 +90,22 @@ class SimSettings(BaseSettings):
     sim_ambient_temp_peak_hour_utc: float = Field(default=14.0, ge=0, lt=24)
     sim_ambient_temp_noise_std_c: float = Field(default=0.3, ge=0)
 
+    # Operating events and component temperatures (SPEC §7, M11), streams sim_seed + 4 / + 5
+    sim_maintenance_first_day: float = Field(default=2.0, ge=1)
+    sim_maintenance_start_hour_utc: float = Field(default=8.0, ge=0, lt=24)
+    sim_maintenance_duration_h: float = Field(default=4.0, ge=0)
+    sim_faults_per_day: float = Field(default=0.3, ge=0)
+    sim_fault_min_min: float = Field(default=30.0, gt=0)
+    sim_fault_max_min: float = Field(default=120.0, gt=0)
+    sim_bearing_temp_rise_c: float = 12.0
+    sim_bearing_temp_load_rise_c: float = 18.0
+    sim_gearbox_oil_temp_rise_c: float = 25.0
+    sim_gearbox_oil_temp_load_rise_c: float = 25.0
+    sim_component_temp_tau_min: float = Field(default=30.0, gt=0)
+    sim_component_temp_noise_std_c: float = Field(default=0.3, ge=0)
+    sim_t1_gearbox_oil_extra_c: float = Field(default=12.0, ge=0)
+    sim_t1_gearbox_ramp_days: float = Field(default=8.0, gt=0)
+
     @property
     def amqp_url(self) -> str:
         return (

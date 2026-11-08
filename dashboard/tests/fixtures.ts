@@ -8,6 +8,7 @@ import type {
   TelemetryBin,
   TelemetryPage,
   Turbine,
+  TurbineInsights,
   TurbineList,
 } from "../src/lib/api";
 
@@ -149,4 +150,71 @@ export const PARK_DAILY: ParkDaily = {
     { turbine_id: T1, name: "T1", rated_power_kw: 2000, days: [day("2026-11-02", 20000, 19000, 100, 0.5), day("2026-11-03", 22000, 21000, 200, 1)] },
     { turbine_id: T2, name: "T2", rated_power_kw: 2000, days: [day("2026-11-03", 15000, 20000, 4000, 20)] },
   ],
+};
+
+export const INSIGHTS: TurbineInsights = {
+  turbine_id: T1,
+  name: "T1",
+  rated_power_kw: 2000,
+  start: "2026-11-02T00:00:00Z",
+  end: "2026-11-04T00:00:00Z",
+  latest: {
+    timestamp: "2026-11-03T11:50:00Z",
+    wind_speed_ms: 9.2,
+    active_power_kw: 1250,
+    status_flag: "OPERATING",
+    rotor_speed_rpm: 13.4,
+    generator_temp_c: 62.1,
+    main_bearing_temp_c: 38.5,
+    gearbox_oil_temp_c: 71.3,
+    ambient_temp_c: 11.2,
+  },
+  energy_kwh: 42000,
+  availability_pct: 93.75,
+  time_categories: [
+    { category: "full_performance", hours: 36 },
+    { category: "forced_outage", hours: 3 },
+    { category: "out_of_environmental_spec", hours: 9 },
+  ],
+  losses: [
+    { cause: "forced_outage", kwh: 2400 },
+    { cause: "underperformance", kwh: 350 },
+  ],
+  daily: [
+    {
+      day: "2026-11-02",
+      energy_kwh: 20000,
+      underperformance_h: 0.5,
+      generator_mean_c: 58,
+      generator_max_c: 66,
+      main_bearing_mean_c: 33,
+      main_bearing_max_c: 40,
+      gearbox_oil_mean_c: 55,
+      gearbox_oil_max_c: 66,
+      ambient_mean_c: 10,
+    },
+    {
+      day: "2026-11-03",
+      energy_kwh: 22000,
+      underperformance_h: 1,
+      generator_mean_c: 60,
+      generator_max_c: 67,
+      main_bearing_mean_c: 34,
+      main_bearing_max_c: 41,
+      gearbox_oil_mean_c: 58,
+      gearbox_oil_max_c: 72,
+      ambient_mean_c: 11,
+    },
+  ],
+  heatmap: [
+    { day: "2026-11-02", hour: 0, share_pct: 50, assessable_bins: 6 },
+    { day: "2026-11-03", hour: 5, share_pct: null, assessable_bins: 0 },
+    { day: "2026-11-03", hour: 6, share_pct: 0, assessable_bins: 6 },
+  ],
+  components: [
+    { component: "blades", status: "ok", reason: "Rotorblätter: kein Befund in der Diagnose." },
+    { component: "gearbox", status: "warning", reason: "Getriebe: Maximum 72,0 °C über der Warngrenze 70 °C." },
+    { component: "yaw", status: "critical", reason: "Gierantrieb: Hauptursache des offenen Events." },
+  ],
+  limits: { deviation_threshold_pct: 12, generator_warn_c: 95, main_bearing_warn_c: 60, gearbox_oil_warn_c: 70 },
 };

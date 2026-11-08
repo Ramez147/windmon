@@ -603,10 +603,102 @@
           }
         }
       }
+    },
+    "/api/v1/turbines/{turbine_id}/insights": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Turbine Insights View",
+        "description": "Tacho, IEC-Zeitanteile, Verluste, Tageswerte, Heatmap und Komponentenzustand.",
+        "operationId": "turbine_insights_view_api_v1_turbines__turbine_id__insights_get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inklusive, ISO-8601",
+              "title": "From"
+            },
+            "description": "Inklusive, ISO-8601"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exklusive, ISO-8601",
+              "title": "To"
+            },
+            "description": "Exklusive, ISO-8601"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineInsights"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ComponentStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "critical",
+          "unknown"
+        ],
+        "title": "ComponentStatus"
+      },
       "CurvePoint": {
         "properties": {
           "wind_speed_ms": {
@@ -896,6 +988,327 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InsightCategory": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TimeCategory"
+          },
+          "hours": {
+            "type": "number",
+            "title": "Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "hours"
+        ],
+        "title": "InsightCategory"
+      },
+      "InsightComponent": {
+        "properties": {
+          "component": {
+            "type": "string",
+            "title": "Component",
+            "description": "blades | pitch | yaw | main_bearing | gearbox | generator"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "component",
+          "status",
+          "reason"
+        ],
+        "title": "InsightComponent"
+      },
+      "InsightDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh"
+          },
+          "underperformance_h": {
+            "type": "number",
+            "title": "Underperformance H"
+          },
+          "generator_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Mean C"
+          },
+          "generator_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Max C"
+          },
+          "main_bearing_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Mean C"
+          },
+          "main_bearing_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Max C"
+          },
+          "gearbox_oil_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Mean C"
+          },
+          "gearbox_oil_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Max C"
+          },
+          "ambient_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambient Mean C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "energy_kwh",
+          "underperformance_h",
+          "generator_mean_c",
+          "generator_max_c",
+          "main_bearing_mean_c",
+          "main_bearing_max_c",
+          "gearbox_oil_mean_c",
+          "gearbox_oil_max_c",
+          "ambient_mean_c"
+        ],
+        "title": "InsightDay"
+      },
+      "InsightHeatCell": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Pct"
+          },
+          "assessable_bins": {
+            "type": "integer",
+            "title": "Assessable Bins"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "hour",
+          "share_pct",
+          "assessable_bins"
+        ],
+        "title": "InsightHeatCell"
+      },
+      "InsightLatest": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "wind_speed_ms": {
+            "type": "number",
+            "title": "Wind Speed Ms"
+          },
+          "active_power_kw": {
+            "type": "number",
+            "title": "Active Power Kw"
+          },
+          "status_flag": {
+            "$ref": "#/components/schemas/StatusFlag"
+          },
+          "rotor_speed_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotor Speed Rpm"
+          },
+          "generator_temp_c": {
+            "type": "number",
+            "title": "Generator Temp C"
+          },
+          "main_bearing_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Temp C"
+          },
+          "gearbox_oil_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Temp C"
+          },
+          "ambient_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambient Temp C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "wind_speed_ms",
+          "active_power_kw",
+          "status_flag",
+          "rotor_speed_rpm",
+          "generator_temp_c",
+          "main_bearing_temp_c",
+          "gearbox_oil_temp_c",
+          "ambient_temp_c"
+        ],
+        "title": "InsightLatest"
+      },
+      "InsightLimits": {
+        "properties": {
+          "deviation_threshold_pct": {
+            "type": "number",
+            "title": "Deviation Threshold Pct"
+          },
+          "generator_warn_c": {
+            "type": "number",
+            "title": "Generator Warn C"
+          },
+          "main_bearing_warn_c": {
+            "type": "number",
+            "title": "Main Bearing Warn C"
+          },
+          "gearbox_oil_warn_c": {
+            "type": "number",
+            "title": "Gearbox Oil Warn C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deviation_threshold_pct",
+          "generator_warn_c",
+          "main_bearing_warn_c",
+          "gearbox_oil_warn_c"
+        ],
+        "title": "InsightLimits"
+      },
+      "InsightLoss": {
+        "properties": {
+          "cause": {
+            "$ref": "#/components/schemas/LossCause"
+          },
+          "kwh": {
+            "type": "number",
+            "title": "Kwh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cause",
+          "kwh"
+        ],
+        "title": "InsightLoss"
+      },
+      "LossCause": {
+        "type": "string",
+        "enum": [
+          "forced_outage",
+          "planned_maintenance",
+          "curtailment",
+          "other_stop",
+          "underperformance"
+        ],
+        "title": "LossCause"
       },
       "Page_EventSummary_": {
         "properties": {
@@ -1263,6 +1676,28 @@
               }
             ],
             "title": "Ambient Temp C"
+          },
+          "main_bearing_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Temp C"
+          },
+          "gearbox_oil_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Temp C"
           }
         },
         "type": "object",
@@ -1280,6 +1715,19 @@
           "deviation_pct"
         ],
         "title": "TelemetryBin"
+      },
+      "TimeCategory": {
+        "type": "string",
+        "enum": [
+          "full_performance",
+          "partial_performance",
+          "out_of_environmental_spec",
+          "curtailment",
+          "planned_maintenance",
+          "forced_outage",
+          "other_stop"
+        ],
+        "title": "TimeCategory"
       },
       "TrafficLight": {
         "type": "string",
@@ -1434,6 +1882,114 @@
           "power_curve"
         ],
         "title": "TurbineDetail"
+      },
+      "TurbineInsights": {
+        "properties": {
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InsightLatest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh"
+          },
+          "availability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Availability Pct"
+          },
+          "time_categories": {
+            "items": {
+              "$ref": "#/components/schemas/InsightCategory"
+            },
+            "type": "array",
+            "title": "Time Categories"
+          },
+          "losses": {
+            "items": {
+              "$ref": "#/components/schemas/InsightLoss"
+            },
+            "type": "array",
+            "title": "Losses"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/InsightDay"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "heatmap": {
+            "items": {
+              "$ref": "#/components/schemas/InsightHeatCell"
+            },
+            "type": "array",
+            "title": "Heatmap"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/InsightComponent"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/InsightLimits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turbine_id",
+          "name",
+          "rated_power_kw",
+          "start",
+          "end",
+          "latest",
+          "energy_kwh",
+          "availability_pct",
+          "time_categories",
+          "losses",
+          "daily",
+          "heatmap",
+          "components",
+          "limits"
+        ],
+        "title": "TurbineInsights"
       },
       "TurbineList": {
         "properties": {

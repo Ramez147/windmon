@@ -409,6 +409,39 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Bins, die vor M10 geschlossen wurden, bleiben ohne die neuen Felder: Der Simulator-Neustart liefert die Rohdaten zwar erneut, abgeschlossene Bins werden aber nicht neu aggregiert. Windrose und Rotordrehzahl füllen sich daher erst mit neuen Bins. Für eine volle 8-Tage-Historie: `bash scripts/smoke_test.sh --fresh` oder `docker compose down -v` (löscht auch per API angelegte Turbinen).
 - Gemockte Playwright-Tests für die beiden neuen Tabs fehlen noch (Vitest deckt Hilfsfunktionen und Views ab).
 
+### M11 – Anlagen-Cockpit je Turbine – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §4, §6, §7, §8 Seite 8, §12):**
+- **Neue Messgrößen:** `main_bearing_temp_c`, `gearbox_oil_temp_c` (optional; Prüfbereich wie Generatortemperatur). Sie laufen durch Validator, Rohdaten, Bins (Mittelwert) und Telemetrie-API. Migration `7c3a9e5d2b14`.
+- **Simulator:** je Seed-Turbine eine geplante Wartung (Tag 2 + Index, 8–12 Uhr UTC, `MAINTENANCE`) und zufällige Störungen (0,3 pro Tag, 30–120 min, `FAULT`), beide mit 0 kW. Hauptlager- und Getriebeöltemperatur folgen der Last träge. Szenario T1: das Getriebeöl erwärmt sich über 8 Tage um bis zu 12 °C, ohne Leistungsverlust. Eigene Zufallsströme (`seed + 4`, `+ 5`): Wind und Szenarien sind unverändert (Test).
+- **API:** `GET /api/v1/turbines/{id}/insights` (pure `app/analysis/insights.py`). Liefert:
+  - letzten Bin und Energie
+  - IEC-61400-26-Zeitkategorien und Verfügbarkeit
+  - Energieverluste je Ursache (Pareto)
+  - Tageswerte (Temperaturen Mittel/Max, Unterleistungs-Stunden)
+  - Heatmap Stunde × Tag
+  - Komponentenzustand: Diagnose des offenen Events → `critical`, Temperatur über der Warngrenze in den letzten 24 h → `warning`
+- **Neue Variablen:** `INSIGHTS_DEFAULT_DAYS`, `INSIGHTS_MAX_DAYS`, `TEMP_WARN_MAIN_BEARING_C` (60), `TEMP_WARN_GEARBOX_OIL_C` (70) sowie die `SIM_MAINTENANCE_*`, `SIM_FAULT*`, `SIM_*_TEMP_*` und `SIM_T1_GEARBOX_*`-Parameter.
+- **Dashboard:** Tab „Anlagen-Cockpit“ (`/cockpit`) mit Turbine und Zeitraum in der URL. Kacheln:
+  - Leistungs-Tacho mit Wind, Drehzahl, Status und Energie
+  - Temperatur-Balken mit Warngrenzen
+  - Gondel-Schema mit Komponentenzustand (Farbe + Symbol + Text)
+  - Unterleistung pro Tag
+  - Verlust-Pareto
+  - IEC-Ring mit Verfügbarkeit
+  - Temperaturverläufe mit Grenzlinien
+  - Unterleistungs-Heatmap
+  - Tabellen für die Werte
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 406 Tests, Simulator 52, Dashboard 65.
+- Stack: Migration lief, alle Dienste healthy. `/turbines/{id}/insights` antwortet mit 200 (8 Tage in ~4 s). Das Cockpit rendert alle Kacheln ohne Konsolenfehler.
+
+**Hinweis / offen:**
+- Bestehende Bins haben keine Komponenten-Temperaturen, und in der vorhandenen Historie gibt es keine Wartungen oder Störungen. Bei einem Neustart des Simulators wird die Vergangenheit nicht neu aggregiert. Eine volle Historie gibt es nur mit einem frischen Stack (`bash scripts/smoke_test.sh --fresh` bzw. `docker compose down -v`); das löscht auch per API angelegte Turbinen.
+- Beobachtung: Das offene Event von T4 (Pitch-Szenario) wird zurzeit mit „Verschmutzung“ (R4, Konfidenz 1,0) statt „Pitch-Fehlstellung“ diagnostiziert. Das Cockpit zeigt deshalb die Rotorblätter als Befund. Ursache noch nicht untersucht; möglicherweise eine Folge der 9-Stunden-Lücke durch den Docker-Ausfall.
+- `/insights` braucht für 8 Tage ~4 s. Falls das stört: Index oder Vorberechnung prüfen.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

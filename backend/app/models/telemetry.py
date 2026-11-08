@@ -27,6 +27,9 @@ class RawTelemetry(Base):
     wind_direction_deg: Mapped[float | None]
     rotor_speed_rpm: Mapped[float | None]
     ambient_temp_c: Mapped[float | None]
+    # component temperatures (M11)
+    main_bearing_temp_c: Mapped[float | None]
+    gearbox_oil_temp_c: Mapped[float | None]
     received_at: Mapped[datetime] = created_timestamp()
 
 
@@ -70,5 +73,8 @@ class TelemetryData(Base):
     wind_direction_deg: Mapped[float | None]
     rotor_speed_rpm: Mapped[float | None]
     ambient_temp_c: Mapped[float | None]
+    # component temperatures (M11)
+    main_bearing_temp_c: Mapped[float | None]
+    gearbox_oil_temp_c: Mapped[float | None]
     # set by the power curve analysis (M5); NULL = not analysed yet
     analyzed_at: Mapped[datetime | None] = utc_timestamp(nullable=True)
