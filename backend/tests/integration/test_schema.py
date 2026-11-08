@@ -6,7 +6,17 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Connection, Engine, create_engine, delete, func, insert, select, text
+from sqlalchemy import (
+    Connection,
+    Engine,
+    create_engine,
+    delete,
+    func,
+    insert,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import DeclarativeBase
@@ -147,6 +157,35 @@ def test_second_seed_run_changes_nothing(conn: Connection, settings: Settings) -
 
     assert result == SeedResult(turbines_inserted=0, curve_points_inserted=0)
     assert snapshot() == before
+
+
+T1 = uuid.UUID("00000000-0000-4000-8000-000000000001")
+T2 = uuid.UUID("00000000-0000-4000-8000-000000000002")
+
+
+def test_seed_fills_missing_coordinates_but_keeps_existing(
+    conn: Connection, settings: Settings
+) -> None:
+    conn.execute(update(Turbine).where(Turbine.id == T1).values(latitude=None, longitude=None))
+    conn.execute(update(Turbine).where(Turbine.id == T2).values(latitude=1.0, longitude=2.0))
+
+    seed_database(conn, settings.seed_dir)
+
+    coords = dict(
+        (row.id, (row.latitude, row.longitude))
+        for row in conn.execute(select(Turbine.id, Turbine.latitude, Turbine.longitude))
+    )
+    assert None not in coords[T1]
+    assert coords[T2] == (1.0, 2.0)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"latitude": 54.0, "longitude": None}, {"latitude": 91.0, "longitude": 8.0}],
+)
+def test_turbine_coordinates_are_checked(conn: Connection, values: dict[str, Any]) -> None:
+    with pytest.raises(IntegrityError), conn.begin_nested():
+        conn.execute(update(Turbine).where(Turbine.id == T1).values(**values))
 
 
 # --- unique constraints ----------------------------------------------------

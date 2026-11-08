@@ -56,6 +56,8 @@ def list_turbines(connection: Conn, state: State) -> TurbineList:
                 name=row.name,
                 location=row.location,
                 rated_power_kw=row.rated_power_kw,
+                latitude=row.latitude,
+                longitude=row.longitude,
                 traffic_light=traffic_light(
                     row.latest_sample_at,
                     event.severity if event else None,

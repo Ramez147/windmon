@@ -108,7 +108,9 @@ windmon/
 Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüssel UUID. Aufzählungen (`status_flag`, `filter_reason`, `severity`, `status`) als `VARCHAR` mit `CHECK`-Constraint.
 
 ### Turbine
-`id`, `name` (unique), `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), `rated_power_kw` (Float).
+`id`, `name` (unique), `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), `rated_power_kw` (Float), `latitude`, `longitude` (Float, nullable, WGS84 in Grad, M12; nur beide oder keine; Breite −90 … 90, Länge −180 … 180).
+
+**Koordinaten (M12):** Die Seed-Turbinen T1–T4 stehen an **erfundenen Demo-Koordinaten** auf Ackerflächen im Friedrichskoog (Dithmarschen), in einer leicht versetzten Reihe mit ca. 450 m Abstand; zusätzliche Seed-Turbinen (T5+) setzen die Reihe nach Osten fort. Der Seed ergänzt Koordinaten bestehender Seed-Turbinen nur, wenn sie noch fehlen (bestehende Werte werden nicht überschrieben). Über die API angelegte Turbinen können Koordinaten mitbringen; ohne Koordinaten erscheinen sie nicht auf der Karte, sondern in einer Liste daneben.
 
 Turbinen entstehen auf zwei Wegen: über den Seed (`db/seed/turbines.json`, feste UUIDs) oder zur Laufzeit über `POST /api/v1/turbines` (§6, M9, UUID vom Server). Beide Wege prüfen dieselben Regeln (Cut-in < Cut-out, Nennleistung > 0, Kennlinie mit ≥ 2 streng steigenden Stützpunkten, die bei der Nennleistung endet).
 
@@ -261,7 +263,7 @@ Mehrere zutreffende Regeln → mehrere `DiagnosticLog`-Einträge.
 `GET /health` · `GET /turbines` · `POST /turbines` · `GET /turbines/{id}` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins und `filter_reason`) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe und DLQ-Anzahl über die RabbitMQ-Management-API, letzter Bin und letzter Datenempfang je Turbine) · `POST /ingest/telemetry`.
 
 Turbinen anlegen (M9):
-- `POST /turbines` mit `name`, `location`, `cut_in_speed_ms`, `cut_out_speed_ms`, `rated_power_kw` und `power_curve` (Liste aus `wind_speed_ms`/`power_kw`). Regeln wie beim Seed (§3), Name ohne führende/folgende Leerzeichen, 1–100 Zeichen, Standort 1–200 Zeichen.
+- `POST /turbines` mit `name`, `location`, `cut_in_speed_ms`, `cut_out_speed_ms`, `rated_power_kw`, optional `latitude`/`longitude` (M12, beide oder keine) und `power_curve` (Liste aus `wind_speed_ms`/`power_kw`). Regeln wie beim Seed (§3), Name ohne führende/folgende Leerzeichen, 1–100 Zeichen, Standort 1–200 Zeichen.
 - Antwort `201` mit den Stammdaten und der Kennlinie; ungültige Daten `422`, Name schon vergeben `409`.
 - Turbine und Kennlinie werden in einer Transaktion geschrieben. Ändern und Löschen gibt es nicht (Messdaten, Events und Diagnosen hängen an der Turbine).
 - `GET /turbines/{id}` liefert dieselben Stammdaten und die Kennlinie (u. a. für den Simulator und als Vorlage im Dashboard).
@@ -368,7 +370,7 @@ Greift **nur über die API** `/api/v1` zu, nicht auf die Datenbank. Einzige Schr
 
 Seiten:
 
-1. **Übersicht (`/`):** Kennzahlen (Turbinen je Ampel, offene Events, mittlere Abweichung, Datenaktualität), schematischer Parkplan, Meldungsliste der offenen Events und eine Kachel je Turbine mit Gauge der Abweichung und Hinweis „Backfill läuft“. Ampel:
+1. **Übersicht (`/`):** Kennzahlen (Turbinen je Ampel, offene Events, mittlere Abweichung, Datenaktualität), interaktive Parkkarte (M12), Meldungsliste der offenen Events und eine Kachel je Turbine mit Gauge der Abweichung und Hinweis „Backfill läuft“. Ampel:
    - grün = kein offenes Event
    - gelb = offenes Event `low`
    - rot = offenes Event `medium` oder `high`
@@ -376,6 +378,7 @@ Seiten:
 2. **Power Curve (`/power-curve`):** Turbine und Zeitraum wählbar. Ist-Punkte gegen die Soll-Kennlinie mit ±12-%-Band; gefilterte Bins grau mit Grund im Tooltip. Zusatzkachel mit Bins gesamt, gültig und gefiltert nach Grund.
 3. **Events & Diagnose (`/events`, `/events/{id}`):** Tabelle mit Filtern (Turbine, Schwere, Status). Detail mit Status, Schwere, maximaler Abweichung und Ende; wahrscheinliche Ursachen mit Konfidenz, Messwerte, „Was bedeutet das?“, „Empfohlene Prüfung“ und dem Hinweis, wie oft das Event kurz unterbrochen wurde.
 4. **Pipeline (`/pipeline`):** Datenfluss Simulator → RabbitMQ → Ingestion → Aggregation → Analyse mit Status je Stufe, soweit die API ihn liefert; Queue-Tiefe, DLQ-Anzahl, letzter Empfang und letzter Bin je Turbine. Teilergebnisse der API werden angezeigt.
+   **Parkkarte (M12):** Leaflet-Karte mit Zoom (Mausrad, Buttons, Touch) und Verschieben. Grundkarte umschaltbar: **Satellit** (Esri World Imagery, Standard) und **Karte** (OpenStreetMap), jeweils mit Quellenangabe; Maßstabsleiste. Turbinen erscheinen an ihren Koordinaten als Marker mit Name, Ampelfarbe und Status-Kurztext (nicht nur Farbe); Klick öffnet die Turbinen-Details wie bisher, das Popup verlinkt Cockpit und Messwerte. Der Kartenausschnitt passt sich beim Laden an alle Turbinen an (Button „Alle Turbinen“ stellt das wieder her). Die Kacheln lädt der Browser direkt vom Kartendienst (Internetzugang nötig); ohne Kacheln bleibt die Karte mit Markern bedienbar. Turbinen ohne Koordinaten stehen in einer Liste unter der Karte.
 5. **Turbinen (`/turbines`, M9):** Tabelle aller Turbinen (Name, Standort, Nennleistung, Ampel) und Formular „Turbine hinzufügen“. Die Kennlinie wird als CSV (`wind_speed_ms,power_kw`) eingegeben und ist mit der Kennlinie einer bestehenden Turbine vorbelegt (Vorlage wählbar). Fehler der API (422, 409) erscheinen als deutsche Meldung am Formular; nach Erfolg erscheint die Turbine ohne Neuladen in der Tabelle und in der Übersicht mit dem Hinweis, dass Daten erst nach dem nächsten Simulator-Abgleich und dem ersten 10-Min-Bin eintreffen.
 6. **Messwerte (`/measurements`, M10):** Turbine und Zeitraum (24 h, 3 Tage, 8 Tage) in der URL. Zeitreihen der 10-Min-Bins mit gemeinsamer Zeitachse und Zoom: Wind und Leistung, Abweichung mit Schwelle `DEVIATION_THRESHOLD_PCT`, Pitch und Rotordrehzahl, Gierfehler, Generator- und Außentemperatur. Gefilterte Bins grau markiert. Dazu eine **Windrose** (12 Sektoren à 30°, Windklassen 0–4, 4–8, 8–12, 12–16, > 16 m/s, Anteil der Bins in %) und eine Tabelle der Kennwerte (Min, Mittel, Max je Größe).
 8. **Anlagen-Cockpit (`/cockpit`, M11):** Turbine und Zeitraum (3, 8, 14, 31 Tage) in der URL, Daten aus `/turbines/{id}/insights`. Kacheln: Leistungs-Tacho (aktuelle Leistung gegen Nennleistung, Wind, Rotordrehzahl, Energie im Zeitraum), aktuelle Temperaturen je Komponente gegen ihre Warngrenze, Komponenten-Schema der Gondel mit Zustand (Farbe **und** Icon/Text), Unterleistungs-Stunden je Tag, Energieverluste nach Ursache (Pareto), Zeitanteile nach IEC 61400-26 (Ring mit Verfügbarkeit in der Mitte), Temperaturverläufe (Tagesmittel mit Warngrenzen) und Heatmap Stunde × Tag des Unterleistungs-Anteils. Jede Grafik hat eine Tabellenansicht oder eine Tabelle daneben.
@@ -440,6 +443,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M7b | Dashboard von Streamlit auf Next.js umgestellt (Begründung in `ARCHITEKTUR.md`), Backend unverändert | Vier Seiten im Stack, Vitest und Playwright grün, Einstellungen zur Laufzeit belegt |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |
 | M9 | Turbinen zur Laufzeit anlegen: `POST/GET /turbines`, Seite `/turbines`, Simulator übernimmt neue Turbinen | Turbine im Dashboard angelegt, nach Abgleich Messwerte und Bins im Stack, keine DLQ-Einträge für sie |
+| M12 | Turbinen-Koordinaten (Modell, Seed, API, Formular) und interaktive Satellitenkarte in der Übersicht | Turbinen an ihren Koordinaten auf der Karte, Zoom und Kartenwechsel funktionieren, alle Prüfungen grün |
 | M11 | Komponenten-Temperaturen, Wartung und Störungen im Simulator, `/turbines/{id}/insights`, Seite `/cockpit` | Cockpit zeigt je Turbine Tacho, Temperaturen, Komponenten, Verluste, IEC-Zeitanteile und Heatmap; Szenarien und Events unverändert, alle Prüfungen grün |
 | M10 | Neue SCADA-Größen (Windrichtung, Rotordrehzahl, Außentemperatur) in Validierung, Datenmodell, Aggregation, Simulator und API; `/park/daily`; Seiten `/measurements` und `/park` | Neue Größen in Bins und Diagrammen, Szenarien und Events unverändert, alle Prüfungen grün |
 

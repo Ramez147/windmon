@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import uuid
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -25,6 +26,20 @@ class CurvePoint(BaseModel):
     power_kw: float = Field(ge=0, allow_inf_nan=False)
 
 
+def check_coordinates(latitude: float | None, longitude: float | None) -> None:
+    """WGS84 coordinates are optional but only as a pair (SPEC §3, M12)."""
+    if (latitude is None) != (longitude is None):
+        raise ValueError("latitude and longitude must be given together")
+
+
+Latitude = Annotated[float | None, Field(ge=-90, le=90, allow_inf_nan=False)]
+Longitude = Annotated[float | None, Field(ge=-180, le=180, allow_inf_nan=False)]
+
+# Seed turbines beyond turbines.json continue the row eastwards by this many degrees of
+# longitude (about 450 m at 54° N; demo layout, SPEC §3)
+EXTRA_TURBINE_LONGITUDE_STEP_DEG = 0.0069
+
+
 class TurbineSeed(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -35,11 +50,14 @@ class TurbineSeed(BaseModel):
     cut_out_speed_ms: float = Field(gt=0, allow_inf_nan=False)
     rated_power_kw: float = Field(gt=0, allow_inf_nan=False)
     power_curve: str = Field(min_length=1)
+    latitude: Latitude = None
+    longitude: Longitude = None
 
     @model_validator(mode="after")
     def _cut_in_below_cut_out(self) -> "TurbineSeed":
         if self.cut_in_speed_ms >= self.cut_out_speed_ms:
             raise ValueError("cut_in_speed_ms must be below cut_out_speed_ms")
+        check_coordinates(self.latitude, self.longitude)
         return self
 
 
@@ -120,13 +138,21 @@ def extend_turbines(turbines: list[TurbineSeed], count: int) -> list[TurbineSeed
     """
     if count <= len(turbines):
         return turbines
-    template = turbines[0]
+    template, last = turbines[0], turbines[-1]
+
+    def position(n: int) -> dict[str, float | None]:
+        if last.latitude is None or last.longitude is None:
+            return {"latitude": None, "longitude": None}
+        step = (n - len(turbines)) * EXTRA_TURBINE_LONGITUDE_STEP_DEG
+        return {"latitude": last.latitude, "longitude": last.longitude + step}
+
     extra = [
         template.model_copy(
             update={
                 "id": uuid.UUID(f"00000000-0000-4000-8000-{n:012d}"),
                 "name": f"T{n}",
                 "location": f"Demo-Windpark (simuliert), Standort {n}",
+                **position(n),
             }
         )
         for n in range(len(turbines) + 1, count + 1)

@@ -39,3 +39,10 @@ export function fmtAge(value: string | null | undefined, now: number = Date.now(
   if (seconds < 7200) return `vor ${fmtNumber(seconds / 60)} min`;
   return `vor ${fmtNumber(seconds / 3600, 1)} h`;
 }
+
+/** WGS84 degrees, German decimal comma: (54.05, -8.95) -> "54,05000° N, 8,95000° W" */
+export function fmtCoordinates(latitude: number, longitude: number) {
+  const part = (value: number, positive: string, negative: string) =>
+    `${number(5).format(Math.abs(value))}° ${value >= 0 ? positive : negative}`;
+  return `${part(latitude, "N", "S")}, ${part(longitude, "O", "W")}`;
+}

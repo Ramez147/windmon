@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError, apiGet, query } from "@/lib/api";
-import { fmtAge, fmtNumber, fmtPct, fmtUtc } from "@/lib/format";
+import { fmtAge, fmtCoordinates, fmtNumber, fmtPct, fmtUtc } from "@/lib/format";
 import { countByLight, countOpenEvents, latestSample, meanDeviation } from "@/lib/park";
 
 import { TURBINES } from "../fixtures";
@@ -53,6 +53,11 @@ describe("formatting", () => {
     expect(fmtPct(17.68)).toBe("17,7 %");
     expect(fmtPct(null)).toBe("–");
     expect(fmtNumber(5565)).toBe("5.565");
+  });
+
+  it("formats coordinates with hemisphere", () => {
+    expect(fmtCoordinates(54.05, 8.95)).toBe("54,05000° N, 8,95000° O");
+    expect(fmtCoordinates(-33.9, -70.65)).toBe("33,90000° S, 70,65000° W");
   });
 
   it("shows UTC for tooltips", () => {

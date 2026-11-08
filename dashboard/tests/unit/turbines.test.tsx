@@ -22,6 +22,8 @@ const DETAIL: TurbineDetail = {
   cut_in_speed_ms: 3,
   cut_out_speed_ms: 25,
   rated_power_kw: 2000,
+  latitude: 54.05,
+  longitude: 8.95,
   power_curve: [
     { wind_speed_ms: 0, power_kw: 0 },
     { wind_speed_ms: 3, power_kw: 25 },
@@ -36,6 +38,8 @@ const FORM: TurbineForm = {
   cutOut: "25",
   ratedPower: "2000",
   curve: "wind_speed_ms,power_kw\n0,0\n3,25\n12,2000",
+  latitude: "",
+  longitude: "",
 };
 
 describe("turbine form helpers", () => {
@@ -95,6 +99,24 @@ describe("turbine form helpers", () => {
       ratedPower: "Bitte eine Zahl > 0 eingeben.",
       curve: "Die Kennlinie braucht mindestens 2 Stützpunkte.",
     });
+  });
+
+  it("adds coordinates only when both are given", () => {
+    const result = validateTurbineForm({ ...FORM, latitude: "54,0512", longitude: "-8.97" });
+    expect("value" in result && result.value).toMatchObject({ latitude: 54.0512, longitude: -8.97 });
+    const none = validateTurbineForm(FORM);
+    expect("value" in none && none.value).not.toHaveProperty("latitude");
+  });
+
+  it.each([
+    ["54", "", "longitude", "auch die Länge"],
+    ["", "8,9", "latitude", "auch die Breite"],
+    ["91", "8", "latitude", "−90 bis 90"],
+    ["54", "181", "longitude", "−180 bis 180"],
+    ["Nord", "8", "latitude", "−90 bis 90"],
+  ] as const)("rejects coordinates %j / %j", (latitude, longitude, field, message) => {
+    const result = validateTurbineForm({ ...FORM, latitude, longitude });
+    expect("errors" in result && result.errors[field]).toContain(message);
   });
 
   it("requires the curve to end at rated power", () => {
@@ -159,6 +181,9 @@ describe("turbines page", () => {
 
     await userEvent.type(screen.getByLabelText(/^Name/), "T9");
     await userEvent.type(screen.getByLabelText(/^Standort/), "Feld 9");
+    expect(screen.getByLabelText(/^Breite/)).toHaveValue("");
+    await userEvent.type(screen.getByLabelText(/^Breite/), "54,0512");
+    await userEvent.type(screen.getByLabelText(/^Länge/), "8,9776");
     await userEvent.click(screen.getByRole("button", { name: /Turbine anlegen/ }));
 
     expect(await screen.findByText(/Turbine „T9“ angelegt/)).toBeInTheDocument();
@@ -170,6 +195,8 @@ describe("turbines page", () => {
         cut_out_speed_ms: 25,
         rated_power_kw: 2000,
         power_curve: DETAIL.power_curve,
+        latitude: 54.0512,
+        longitude: 8.9776,
       },
     ]);
     expect(screen.getByLabelText(/^Name/)).toHaveValue("");

@@ -8,7 +8,14 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.seed.parsing import CurvePoint, check_curve_ends_at_rated, check_curve_shape
+from app.seed.parsing import (
+    CurvePoint,
+    Latitude,
+    Longitude,
+    check_coordinates,
+    check_curve_ends_at_rated,
+    check_curve_shape,
+)
 
 
 class TurbineCreate(BaseModel):
@@ -19,6 +26,12 @@ class TurbineCreate(BaseModel):
     cut_in_speed_ms: float = Field(ge=0, allow_inf_nan=False, examples=[3.0])
     cut_out_speed_ms: float = Field(gt=0, allow_inf_nan=False, examples=[25.0])
     rated_power_kw: float = Field(gt=0, allow_inf_nan=False, examples=[2000.0])
+    latitude: Latitude = Field(
+        default=None, description="WGS84, nur mit longitude", examples=[54.06]
+    )
+    longitude: Longitude = Field(
+        default=None, description="WGS84, nur mit latitude", examples=[8.98]
+    )
     power_curve: list[CurvePoint] = Field(
         description=(
             "Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung"
@@ -29,6 +42,7 @@ class TurbineCreate(BaseModel):
     def _consistent(self) -> "TurbineCreate":
         if self.cut_in_speed_ms >= self.cut_out_speed_ms:
             raise ValueError("cut_in_speed_ms must be below cut_out_speed_ms")
+        check_coordinates(self.latitude, self.longitude)
         check_curve_shape(self.power_curve)
         check_curve_ends_at_rated(self.power_curve, self.rated_power_kw, self.name)
         return self
@@ -41,4 +55,6 @@ class TurbineDetail(BaseModel):
     cut_in_speed_ms: float
     cut_out_speed_ms: float
     rated_power_kw: float
+    latitude: float | None
+    longitude: float | None
     power_curve: list[CurvePoint]

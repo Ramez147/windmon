@@ -69,6 +69,7 @@ def test_seeded_turbine_detail(client: TestClient) -> None:
     t1 = "00000000-0000-4000-8000-000000000001"
     body = client.get(f"/api/v1/turbines/{t1}").json()
     assert body["name"] == "T1"
+    assert body["latitude"] is not None and body["longitude"] is not None  # seed (M12)
     assert body["power_curve"][-1]["power_kw"] == body["rated_power_kw"]
 
 
@@ -100,3 +101,14 @@ def test_invalid_turbine_is_rejected_and_not_stored(
 def test_unknown_turbine_detail_is_404(client: TestClient) -> None:
     unknown = "00000000-0000-4000-8000-0000000000ff"
     assert client.get(f"/api/v1/turbines/{unknown}").status_code == 404
+
+
+def test_coordinates_are_stored_and_listed(client: TestClient) -> None:
+    body = payload(latitude=54.0601, longitude=8.9822)
+    created = client.post("/api/v1/turbines", json=body).json()
+    assert (created["latitude"], created["longitude"]) == (54.0601, 8.9822)
+    listed = {t["id"]: t for t in client.get("/api/v1/turbines").json()["items"]}
+    assert listed[created["id"]]["latitude"] == 54.0601
+
+    without = client.post("/api/v1/turbines", json=payload()).json()
+    assert (without["latitude"], without["longitude"]) == (None, None)

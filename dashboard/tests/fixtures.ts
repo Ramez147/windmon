@@ -28,9 +28,17 @@ export const EVENT: EventSummary = {
   reopen_count: 2,
 };
 
-const turbine = (id: string, name: string, light: Turbine["traffic_light"], event: EventSummary | null): Turbine => ({
+const turbine = (
+  id: string,
+  name: string,
+  light: Turbine["traffic_light"],
+  event: EventSummary | null,
+  position: [number, number] | null,
+): Turbine => ({
   id,
   name,
+  latitude: position?.[0] ?? null,
+  longitude: position?.[1] ?? null,
   location: `Demo-Windpark (simuliert), Standort ${name.slice(1)}`,
   rated_power_kw: 2000,
   traffic_light: light,
@@ -43,10 +51,11 @@ const turbine = (id: string, name: string, light: Turbine["traffic_light"], even
 
 export const TURBINES: TurbineList = {
   items: [
-    turbine(T1, "T1", "green", null),
-    turbine(T2, "T2", "red", EVENT),
-    turbine("00000000-0000-4000-8000-000000000003", "T3", "green", null),
-    turbine("00000000-0000-4000-8000-000000000004", "T4", "green", null),
+    turbine(T1, "T1", "green", null, [54.05, 8.95]),
+    turbine(T2, "T2", "red", EVENT, [54.0512, 8.9569]),
+    turbine("00000000-0000-4000-8000-000000000003", "T3", "green", null, [54.05, 8.9638]),
+    // no position: listed below the map
+    turbine("00000000-0000-4000-8000-000000000004", "T4", "green", null, null),
   ],
   backfill_running: false,
 };

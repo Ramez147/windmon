@@ -122,20 +122,28 @@ a { color: inherit; }
 }
 .btn:hover { border-color: var(--accent); }
 
-/* --- park plan --------------------------------------------------------- */
-.park { position: relative; min-height: 360px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: end; overflow: hidden; }
-.park-roads { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--border); pointer-events: none; }
-.park-turbine {
-  position: relative; display: flex; flex-direction: column; align-items: center; text-decoration: none;
-  border-radius: 10px; padding: 6px;
-}
-.park-turbine:hover { background: color-mix(in srgb, var(--tile-2) 60%, transparent); }
-.park-turbine:nth-child(even) { align-self: start; }
-.park-turbine svg.windmill { width: 84px; height: 118px; color: var(--text); }
-.blades { transform-origin: 50px 38px; }
-.spin .blades { animation: spin 7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin .blades { animation: none; } .skeleton { animation: none; } }
+/* --- park map (M12) ---------------------------------------------------- */
+.park-map { height: 420px; width: 100%; border-radius: 8px; border: 1px solid var(--border); background: var(--tile-2); z-index: 0; }
+.park-map-empty { display: grid; place-items: center; color: var(--muted); }
+.park-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.park-turbine { display: grid; grid-template-columns: auto auto auto; gap: 8px; align-items: baseline; text-decoration: none; color: var(--text); }
+.park-turbine:hover { border-color: var(--accent); }
+.park-turbine[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.map-marker-host { background: none; border: 0; }
+.map-marker { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transform: translate(0, 0); }
+.map-marker-dot { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #ffffff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 1px 4px rgb(0 0 0 / 0.6); background: var(--grey); flex: none; }
+.map-marker.tone-green .map-marker-dot { background: #22c55e; }
+.map-marker.tone-yellow .map-marker-dot { background: #facc15; }
+.map-marker.tone-red .map-marker-dot { background: #ef4444; }
+.map-marker.selected .map-marker-dot { width: 22px; height: 22px; margin: -2px; border-color: #4ade80; }
+.map-marker-text { background: rgb(15 22 32 / 0.85); color: #e8eef4; padding: 2px 7px; border-radius: 6px; font-size: 12px; line-height: 1.4; }
+.map-fit { pointer-events: auto; margin-top: 80px; }
+.map-fit button { background: #ffffff; color: #15202b; border: 0; padding: 5px 8px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; border-radius: 4px; }
+.map-fit button:hover { background: #f1f5f9; }
+.map-popup { font-size: 13px; line-height: 1.5; color: #15202b; }
+.map-popup-coords { color: #4d5d6c; font-size: 12px; }
+.map-popup-links { display: flex; gap: 12px; margin-top: 4px; }
+.leaflet-container { font: inherit; }
 .plate { background: var(--bg); border: 1px solid var(--border); border-left-width: 3px; border-radius: 8px; padding: 6px 10px; font-size: 12px; min-width: 132px; }
 .plate-name { font-weight: 700; font-size: 13px; }
 .plate.tone-green { border-left-color: var(--green); } .plate.tone-yellow { border-left-color: var(--yellow); }
@@ -143,6 +151,7 @@ a { color: inherit; }
 .plate-status { font-weight: 600; }
 .plate-dev { color: var(--text); }
 .park-note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
 /* --- alerts ------------------------------------------------------------ */
 .alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -258,8 +267,7 @@ tbody th { text-transform: none; letter-spacing: normal; font-size: 14px; color:
   .sidenav a { white-space: nowrap; padding: 7px 10px; }
   .span-3, .span-6 { grid-column: span 12; }
   .content { padding: 10px; }
-  .park { min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .plate { min-width: 0; width: 100%; }
+  .park-map { height: 340px; }
   .chart-tall { height: 420px; }
   .field select { min-width: 130px; }
   .topbar-right { margin-left: 0; }

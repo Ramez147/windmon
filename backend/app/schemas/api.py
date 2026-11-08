@@ -48,6 +48,8 @@ class TurbineOverview(BaseModel):
     name: str
     location: str
     rated_power_kw: float
+    latitude: float | None = Field(description="WGS84 (M12), null = keine Position")
+    longitude: float | None
     traffic_light: TrafficLight
     latest_sample_at: AwareDatetime | None = Field(description="Event-Time des letzten Samples")
     latest_received_at: AwareDatetime | None

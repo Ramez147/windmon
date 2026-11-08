@@ -141,7 +141,7 @@ function AddTurbineForm({ turbines }: { turbines: Turbine[] }) {
             value={activeTemplate ?? ""}
             onChange={(event) => {
               setTemplateId(event.target.value);
-              setEdits(({ name, location }) => ({ name, location }));
+              setEdits(({ name, location, latitude, longitude }) => ({ name, location, latitude, longitude }));
               setErrors({});
             }}
           >
@@ -154,6 +154,8 @@ function AddTurbineForm({ turbines }: { turbines: Turbine[] }) {
         {field("cutIn", "Einschaltwind (m/s)", undefined, "decimal")}
         {field("cutOut", "Abschaltwind (m/s)", undefined, "decimal")}
         {field("ratedPower", "Nennleistung (kW)", undefined, "decimal")}
+        {field("latitude", "Breite (°, optional)", "WGS84, z. B. „54,0512“; Nord positiv", "decimal")}
+        {field("longitude", "Länge (°, optional)", "WGS84, z. B. „8,9776“; Ost positiv", "decimal")}
       </div>
       <label className="field" htmlFor={curveId}>
         Soll-Kennlinie (eine Zeile je Stützpunkt: Wind in m/s, Leistung in kW)

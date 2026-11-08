@@ -163,3 +163,49 @@ def test_extend_turbines_adds_healthy_copies_with_seed_ids() -> None:
     assert extended[2].id == uuid.UUID("00000000-0000-4000-8000-000000000003")
     assert extended[2].rated_power_kw == first.rated_power_kw
     assert extend_turbines([first], 1) == [first]
+
+
+# --- coordinates (M12) -------------------------------------------------------
+
+
+def test_parse_turbines_reads_coordinates() -> None:
+    [turbine] = parse_turbines(turbines_json(turbine_dict(latitude=54.05, longitude=8.95)))
+    assert (turbine.latitude, turbine.longitude) == (54.05, 8.95)
+
+
+def test_coordinates_are_optional() -> None:
+    [turbine] = parse_turbines(turbines_json(turbine_dict()))
+    assert (turbine.latitude, turbine.longitude) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        {"latitude": 54.0},  # only one of both
+        {"longitude": 8.9},
+        {"latitude": 90.1, "longitude": 8.9},
+        {"latitude": 54.0, "longitude": -180.1},
+    ],
+)
+def test_invalid_coordinates_are_rejected(coordinates: dict[str, float]) -> None:
+    with pytest.raises(SeedError):
+        parse_turbines(turbines_json(turbine_dict(**coordinates)))
+
+
+def test_shipped_seed_turbines_have_coordinates() -> None:
+    turbines = parse_turbines((SEED_DIR / "turbines.json").read_text(encoding="utf-8"))
+    assert all(t.latitude is not None and t.longitude is not None for t in turbines)
+
+
+def test_extend_turbines_continues_the_row_eastwards() -> None:
+    first = parse_turbines(turbines_json(turbine_dict(latitude=54.05, longitude=8.95)))
+    extended = extend_turbines(first, 3)
+    assert [t.latitude for t in extended] == [54.05, 54.05, 54.05]
+    longitudes = [t.longitude for t in extended]
+    assert longitudes[0] is not None and longitudes[1] is not None and longitudes[2] is not None
+    assert 0 < longitudes[1] - longitudes[0] == pytest.approx(longitudes[2] - longitudes[1])
+
+
+def test_extend_turbines_without_coordinates_stays_without() -> None:
+    [first] = parse_turbines(turbines_json(turbine_dict()))
+    assert extend_turbines([first], 2)[1].latitude is None

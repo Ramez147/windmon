@@ -36,6 +36,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => searchParams.current,
 }));
 
+// Leaflet needs real layout and network tiles; the map itself is covered by the browser tests.
+vi.mock("@/components/ParkMap", () => ({
+  ParkMap: ({ turbines }: { turbines: { name: string }[] }) => (
+    <div data-testid="park-map">{turbines.length} Turbinen</div>
+  ),
+}));
+
 type Routes = Record<string, unknown>;
 
 /** Serves JSON by path prefix (longest first); null = backend down. */
@@ -122,6 +129,15 @@ describe("overview", () => {
     expect(await screen.findByText("Fehlausrichtung der Gondel (Yaw-Error)")).toBeInTheDocument();
     expect(screen.getByText("Deutliche Unterleistung")).toBeInTheDocument();
     expect(screen.queryByText(/Backfill läuft/)).not.toBeInTheDocument();
+  });
+
+  it("shows the park map and lists turbines without coordinates", async () => {
+    serve(FULL);
+    show(<OverviewView />);
+
+    expect(await screen.findByTestId("park-map")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^T4: .*ohne Koordinaten/ })).toBeInTheDocument();
+    expect(screen.getByText(/nicht auf der Karte: T4/)).toBeInTheDocument();
   });
 
   it("announces a running backfill", async () => {

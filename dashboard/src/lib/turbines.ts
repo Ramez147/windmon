@@ -12,12 +12,39 @@ export interface TurbineForm {
   cutOut: string;
   ratedPower: string;
   curve: string;
+  /** Optional WGS84 position in degrees (SPEC §3, M12); both or neither. */
+  latitude: string;
+  longitude: string;
 }
 
 export type FormField = keyof TurbineForm;
 export type FormErrors = Partial<Record<FormField, string>>;
 
-export const EMPTY_FORM: TurbineForm = { name: "", location: "", cutIn: "", cutOut: "", ratedPower: "", curve: "" };
+export const EMPTY_FORM: TurbineForm = {
+  name: "",
+  location: "",
+  cutIn: "",
+  cutOut: "",
+  ratedPower: "",
+  curve: "",
+  latitude: "",
+  longitude: "",
+};
+
+/** Both empty → no position; otherwise both must be numbers in range. */
+function parseCoordinates(form: TurbineForm, errors: FormErrors): { latitude: number; longitude: number } | null {
+  const latText = form.latitude.trim();
+  const lonText = form.longitude.trim();
+  if (!latText && !lonText) return null;
+  const latitude = parseDecimal(latText);
+  const longitude = parseDecimal(lonText);
+  if (!latText) errors.latitude = "Bitte auch die Breite angeben (oder beide Felder leer lassen).";
+  else if (latitude === null || latitude < -90 || latitude > 90) errors.latitude = "Bitte eine Zahl von −90 bis 90 eingeben.";
+  if (!lonText) errors.longitude = "Bitte auch die Länge angeben (oder beide Felder leer lassen).";
+  else if (longitude === null || longitude < -180 || longitude > 180) errors.longitude = "Bitte eine Zahl von −180 bis 180 eingeben.";
+  if (errors.latitude || errors.longitude || latitude === null || longitude === null) return null;
+  return { latitude, longitude };
+}
 
 /** German or English decimal notation; "" and garbage give null. */
 export function parseDecimal(text: string): number | null {
@@ -76,6 +103,7 @@ export function validateTurbineForm(form: TurbineForm): { value: TurbineCreate }
   else if (cutIn !== null && cutIn >= cutOut) errors.cutOut = "Muss größer als die Einschaltgeschwindigkeit sein.";
   if (rated === null || rated <= 0) errors.ratedPower = "Bitte eine Zahl > 0 eingeben.";
 
+  const position = parseCoordinates(form, errors);
   const curve = parseCurve(form.curve);
   if ("error" in curve) errors.curve = curve.error;
   else if (rated !== null && rated > 0) {
@@ -97,6 +125,7 @@ export function validateTurbineForm(form: TurbineForm): { value: TurbineCreate }
       cut_out_speed_ms: cutOut,
       rated_power_kw: rated,
       power_curve: curve.points,
+      ...(position ?? {}),
     },
   };
 }

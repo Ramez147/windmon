@@ -645,6 +645,18 @@ export interface components {
              */
             rated_power_kw: number;
             /**
+             * Latitude
+             * @description WGS84, nur mit longitude
+             * @example 54.06
+             */
+            latitude?: number | null;
+            /**
+             * Longitude
+             * @description WGS84, nur mit latitude
+             * @example 8.98
+             */
+            longitude?: number | null;
+            /**
              * Power Curve
              * @description Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung
              */
@@ -681,6 +693,10 @@ export interface components {
             cut_out_speed_ms: number;
             /** Rated Power Kw */
             rated_power_kw: number;
+            /** Latitude */
+            latitude: number | null;
+            /** Longitude */
+            longitude: number | null;
             /** Power Curve */
             power_curve: components["schemas"]["CurvePoint"][];
         };
@@ -745,6 +761,13 @@ export interface components {
             location: string;
             /** Rated Power Kw */
             rated_power_kw: number;
+            /**
+             * Latitude
+             * @description WGS84 (M12), null = keine Position
+             */
+            latitude: number | null;
+            /** Longitude */
+            longitude: number | null;
             traffic_light: components["schemas"]["TrafficLight"];
             /**
              * Latest Sample At

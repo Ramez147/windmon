@@ -66,6 +66,8 @@ def turbines(connection: Connection) -> Sequence[Row[Any]]:
             Turbine.name,
             Turbine.location,
             Turbine.rated_power_kw,
+            Turbine.latitude,
+            Turbine.longitude,
             latest_sample.label("latest_sample_at"),
             latest_received.label("latest_received_at"),
             latest_bin.label("latest_bin_at"),

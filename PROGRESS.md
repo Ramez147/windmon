@@ -442,6 +442,37 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Beobachtung: Das offene Event von T4 (Pitch-Szenario) wird zurzeit mit „Verschmutzung“ (R4, Konfidenz 1,0) statt „Pitch-Fehlstellung“ diagnostiziert. Das Cockpit zeigt deshalb die Rotorblätter als Befund. Ursache noch nicht untersucht; möglicherweise eine Folge der 9-Stunden-Lücke durch den Docker-Ausfall.
 - `/insights` braucht für 8 Tage ~4 s. Falls das stört: Index oder Vorberechnung prüfen.
 
+### M12 – Interaktive Parkkarte mit Koordinaten – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §6, §8 Seite 1, §12):**
+- **Datenmodell:** `turbine.latitude` / `turbine.longitude` (WGS84-Grad, optional, nur als Paar; CHECK-Constraints für Vollständigkeit und Wertebereich). Migration `2e6f8a1c4d37`.
+- **Seed:** T1–T4 bekommen **erfundene** Demo-Koordinaten auf Ackerflächen im Friedrichskoog (Dithmarschen) (Reihe, ca. 450 m Abstand). Weitere Seed-Turbinen setzen die Reihe nach Osten fort. Der Loader füllt nur fehlende Koordinaten; per API gesetzte Werte bleiben erhalten.
+- **API:** `POST /turbines` nimmt optional `latitude`/`longitude` an (beide oder keine). `GET /turbines` und `GET /turbines/{id}` liefern sie mit.
+- **Dashboard:**
+  - Die Übersicht zeigt statt des schematischen Lageplans eine Leaflet-Karte. Satellit (Esri World Imagery) ist voreingestellt, „Karte“ (OpenStreetMap) und die Ortsnamen-Ebene lassen sich umschalten.
+  - Zoom per Mausrad und Buttons; Maßstab.
+  - Marker zeigen Name, Ampelfarbe und Statustext. Ein Klick öffnet die Details, das Popup verlinkt Cockpit und Messwerte.
+  - „Alle Turbinen“ zoomt auf den ganzen Park.
+  - Unter der Karte bleibt die Turbinenliste (Tastatur, Screenreader). Turbinen ohne Koordinaten werden dort genannt.
+  - Das Formular „Turbine hinzufügen“ hat die optionalen Felder Breite und Länge.
+- Die Kacheln lädt der Browser direkt von Esri bzw. OSM; ohne Internet bleibt die Karte grau, die Liste funktioniert weiter.
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 425 Tests, Simulator 52, Dashboard 73.
+- Stack: Migration `2e6f8a1c4d37` lief, alle Dienste healthy, `GET /turbines` liefert die Koordinaten.
+- Im Browser:
+  - Satellitenbild lädt und Zoom funktioniert.
+  - Die Marker liegen auf Ackerflächen. Die erste Wahl lag im Watt der Meldorfer Bucht und wurde korrigiert.
+  - Klick auf einen Marker wählt die Turbine (URL, Details mit Koordinaten) und öffnet das Popup.
+  - Umschalten auf „Karte“ lädt die OSM-Kacheln.
+  - Nord-1 (ohne Koordinaten) steht unter der Karte.
+  - Keine Konsolenfehler.
+
+**Hinweis / offen:**
+- Der Seed füllt nur fehlende Koordinaten. Ein Stack mit den ersten Testwerten (Watt) behält sie; im laufenden Dev-Stack wurden sie per SQL auf die neuen Seed-Werte gesetzt.
+- Das Mausrad zoomt die Karte, sobald der Zeiger darüber steht. Beim Scrollen der Seite kann das stören; Alternative wäre Zoom erst nach Klick in die Karte.
+- Gemockte Playwright-Tests für Marker und Popup fehlen (die Vitest-Tests ersetzen die Karte durch einen Stub).
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

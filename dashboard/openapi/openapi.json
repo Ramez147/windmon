@@ -1783,6 +1783,40 @@
               2000.0
             ]
           },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS84, nur mit longitude",
+            "examples": [
+              54.06
+            ]
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "WGS84, nur mit latitude",
+            "examples": [
+              8.98
+            ]
+          },
           "power_curve": {
             "items": {
               "$ref": "#/components/schemas/CurvePoint"
@@ -1863,6 +1897,28 @@
             "type": "number",
             "title": "Rated Power Kw"
           },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
           "power_curve": {
             "items": {
               "$ref": "#/components/schemas/CurvePoint"
@@ -1879,6 +1935,8 @@
           "cut_in_speed_ms",
           "cut_out_speed_ms",
           "rated_power_kw",
+          "latitude",
+          "longitude",
           "power_curve"
         ],
         "title": "TurbineDetail"
@@ -2032,6 +2090,29 @@
             "type": "number",
             "title": "Rated Power Kw"
           },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS84 (M12), null = keine Position"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
           "traffic_light": {
             "$ref": "#/components/schemas/TrafficLight"
           },
@@ -2101,6 +2182,8 @@
           "name",
           "location",
           "rated_power_kw",
+          "latitude",
+          "longitude",
           "traffic_light",
           "latest_sample_at",
           "latest_received_at",

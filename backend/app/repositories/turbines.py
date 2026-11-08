@@ -50,6 +50,8 @@ def turbine_detail(connection: Connection, turbine_id: uuid.UUID) -> TurbineDeta
         cut_in_speed_ms=row.cut_in_speed_ms,
         cut_out_speed_ms=row.cut_out_speed_ms,
         rated_power_kw=row.rated_power_kw,
+        latitude=row.latitude,
+        longitude=row.longitude,
         power_curve=[CurvePoint(wind_speed_ms=w, power_kw=p) for w, p in points],
     )
 

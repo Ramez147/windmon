@@ -65,6 +65,11 @@ def test_name_and_location_are_stripped() -> None:
             ]
         },
         {"id": "00000000-0000-4000-8000-000000000009"},  # id is assigned by the server
+        {"latitude": 54.0},  # coordinates only together (M12)
+        {"longitude": 8.9},
+        {"latitude": -90.5, "longitude": 8.9},
+        {"latitude": 54.0, "longitude": 181.0},
+        {"latitude": float("nan"), "longitude": 8.9},
     ],
 )
 def test_invalid_turbine_is_rejected(overrides: dict[str, Any]) -> None:
@@ -75,3 +80,9 @@ def test_invalid_turbine_is_rejected(overrides: dict[str, Any]) -> None:
 def test_curve_error_names_the_rule() -> None:
     with pytest.raises(ValidationError, match="rated power"):
         TurbineCreate.model_validate(payload(rated_power_kw=3000.0))
+
+
+def test_coordinates_are_optional_and_accepted() -> None:
+    assert TurbineCreate.model_validate(payload()).latitude is None
+    turbine = TurbineCreate.model_validate(payload(latitude=54.0512, longitude=8.9569))
+    assert (turbine.latitude, turbine.longitude) == (54.0512, 8.9569)
