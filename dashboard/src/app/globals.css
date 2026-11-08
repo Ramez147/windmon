@@ -169,6 +169,22 @@ a { color: inherit; }
   padding: 7px 10px; font: inherit; font-size: 14px; min-width: 160px;
 }
 .table-wrap { overflow-x: auto; }
+.field input, .field textarea {
+  background: var(--tile-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 10px; font: inherit; font-size: 14px; min-width: 0; width: 100%;
+}
+.field textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; resize: vertical; }
+.field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field [aria-invalid="true"] { border-color: var(--red); }
+.field-hint { color: var(--muted); font-size: 12px; }
+.field-error { color: var(--red); font-size: 12px; font-weight: 600; }
+.turbine-form { display: grid; gap: 14px; }
+.form-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.form-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); display: inline-flex; gap: 6px; align-items: center; }
+.btn-primary:disabled { opacity: 0.6; cursor: progress; }
+.form-success { display: inline-flex; gap: 6px; align-items: flex-start; color: var(--text); font-size: 13px; }
+.form-success svg { color: var(--green); flex: none; margin-top: 2px; }
 table { border-collapse: collapse; width: 100%; min-width: 620px; }
 th { text-align: left; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }

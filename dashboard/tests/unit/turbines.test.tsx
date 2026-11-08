@@ -1,0 +1,190 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
+import { describe, expect, it, vi } from "vitest";
+
+import { TurbinesView } from "@/components/TurbinesView";
+import type { TurbineDetail } from "@/lib/api";
+import { curveToCsv, EMPTY_FORM, parseCurve, parseDecimal, validateTurbineForm, type TurbineForm } from "@/lib/turbines";
+
+import { T1, TURBINES } from "../fixtures";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/turbines",
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const DETAIL: TurbineDetail = {
+  id: T1,
+  name: "T1",
+  location: "Demo-Windpark (simuliert), Standort 1",
+  cut_in_speed_ms: 3,
+  cut_out_speed_ms: 25,
+  rated_power_kw: 2000,
+  power_curve: [
+    { wind_speed_ms: 0, power_kw: 0 },
+    { wind_speed_ms: 3, power_kw: 25 },
+    { wind_speed_ms: 12, power_kw: 2000 },
+  ],
+};
+
+const FORM: TurbineForm = {
+  name: " T9 ",
+  location: "Feld 9",
+  cutIn: "3,5",
+  cutOut: "25",
+  ratedPower: "2000",
+  curve: "wind_speed_ms,power_kw\n0,0\n3,25\n12,2000",
+};
+
+describe("turbine form helpers", () => {
+  it("parses German and English decimals", () => {
+    expect(parseDecimal("3,5")).toBe(3.5);
+    expect(parseDecimal(" 12.25 ")).toBe(12.25);
+    expect(parseDecimal("")).toBeNull();
+    expect(parseDecimal("12a")).toBeNull();
+    expect(parseDecimal("1,2,3")).toBeNull();
+  });
+
+  it("reads comma and semicolon curves and round-trips the CSV", () => {
+    expect(parseCurve("0,0\n12,2000")).toEqual({
+      points: [
+        { wind_speed_ms: 0, power_kw: 0 },
+        { wind_speed_ms: 12, power_kw: 2000 },
+      ],
+    });
+    expect(parseCurve("# Kommentar\n3,5;25,5\n12;2000")).toEqual({
+      points: [
+        { wind_speed_ms: 3.5, power_kw: 25.5 },
+        { wind_speed_ms: 12, power_kw: 2000 },
+      ],
+    });
+    expect(parseCurve(curveToCsv(DETAIL.power_curve))).toEqual({ points: DETAIL.power_curve });
+  });
+
+  it.each([
+    ["0,0", "mindestens 2"],
+    ["0,0\n0,10", "aufsteigend"],
+    ["0,0\nx,10", "Zeile 2"],
+    ["0,0\n5,-1", "negativ"],
+  ])("rejects curve %j", (text, message) => {
+    const result = parseCurve(text);
+    expect("error" in result && result.error).toContain(message);
+  });
+
+  it("builds the request body from a valid form", () => {
+    expect(validateTurbineForm(FORM)).toEqual({
+      value: {
+        name: "T9",
+        location: "Feld 9",
+        cut_in_speed_ms: 3.5,
+        cut_out_speed_ms: 25,
+        rated_power_kw: 2000,
+        power_curve: DETAIL.power_curve,
+      },
+    });
+  });
+
+  it("reports German messages per field", () => {
+    const result = validateTurbineForm({ ...EMPTY_FORM, cutIn: "30", cutOut: "25", ratedPower: "0" });
+    expect("errors" in result && result.errors).toMatchObject({
+      name: "Bitte einen Namen eingeben.",
+      location: "Bitte einen Standort eingeben.",
+      cutOut: "Muss größer als die Einschaltgeschwindigkeit sein.",
+      ratedPower: "Bitte eine Zahl > 0 eingeben.",
+      curve: "Die Kennlinie braucht mindestens 2 Stützpunkte.",
+    });
+  });
+
+  it("requires the curve to end at rated power", () => {
+    const result = validateTurbineForm({ ...FORM, ratedPower: "3000" });
+    expect("errors" in result && result.errors.curve).toContain("Nennleistung (3000 kW)");
+  });
+});
+
+function serve(post: (body: unknown) => Response) {
+  const posted: unknown[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === "POST") {
+      const body: unknown = JSON.parse(String(init.body));
+      posted.push(body);
+      return post(body);
+    }
+    if (url === `/api/v1/turbines/${T1}`) return new Response(JSON.stringify(DETAIL));
+    if (url === "/api/v1/turbines") return new Response(JSON.stringify(TURBINES));
+    return new Response("", { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, posted };
+}
+
+function show() {
+  return render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, errorRetryCount: 0 }}>
+      <TurbinesView />
+    </SWRConfig>,
+  );
+}
+
+describe("turbines page", () => {
+  it("lists turbines and prefills the form from the first turbine", async () => {
+    serve(() => new Response("", { status: 500 }));
+    show();
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(TURBINES.items.length + 1);
+    expect(within(table).getByText("T2")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/Nennleistung \(kW\)/)).toHaveValue("2000"));
+    expect(screen.getByLabelText(/Soll-Kennlinie/)).toHaveValue(curveToCsv(DETAIL.power_curve));
+  });
+
+  it("shows field errors without calling the API", async () => {
+    const { posted } = serve(() => new Response("", { status: 500 }));
+    show();
+    await waitFor(() => expect(screen.getByLabelText(/Nennleistung \(kW\)/)).toHaveValue("2000"));
+
+    await userEvent.click(screen.getByRole("button", { name: /Turbine anlegen/ }));
+
+    expect(screen.getByText("Bitte einen Namen eingeben.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveAttribute("aria-invalid", "true");
+    expect(posted).toEqual([]);
+  });
+
+  it("creates a turbine and confirms it", async () => {
+    const { posted } = serve((body) => new Response(JSON.stringify({ ...(body as object), id: "x" }), { status: 201 }));
+    show();
+    await waitFor(() => expect(screen.getByLabelText(/Nennleistung \(kW\)/)).toHaveValue("2000"));
+
+    await userEvent.type(screen.getByLabelText(/^Name/), "T9");
+    await userEvent.type(screen.getByLabelText(/^Standort/), "Feld 9");
+    await userEvent.click(screen.getByRole("button", { name: /Turbine anlegen/ }));
+
+    expect(await screen.findByText(/Turbine „T9“ angelegt/)).toBeInTheDocument();
+    expect(posted).toEqual([
+      {
+        name: "T9",
+        location: "Feld 9",
+        cut_in_speed_ms: 3,
+        cut_out_speed_ms: 25,
+        rated_power_kw: 2000,
+        power_curve: DETAIL.power_curve,
+      },
+    ]);
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("");
+  });
+
+  it("shows a name conflict from the API at the name field", async () => {
+    serve(() => new Response(JSON.stringify({ detail: "Eine Turbine mit dem Namen „T1“ gibt es schon." }), { status: 409 }));
+    show();
+    await waitFor(() => expect(screen.getByLabelText(/Nennleistung \(kW\)/)).toHaveValue("2000"));
+
+    await userEvent.type(screen.getByLabelText(/^Name/), "T1");
+    await userEvent.type(screen.getByLabelText(/^Standort/), "Feld 1");
+    await userEvent.click(screen.getByRole("button", { name: /Turbine anlegen/ }));
+
+    expect(await screen.findAllByText("Eine Turbine mit dem Namen „T1“ gibt es schon.")).toHaveLength(2);
+    expect(screen.getByLabelText(/^Name/)).toHaveAttribute("aria-invalid", "true");
+  });
+});

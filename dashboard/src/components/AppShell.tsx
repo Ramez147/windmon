@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Gauge, LineChart, Moon, Siren, Sun, Wind } from "lucide-react";
+import { Activity, Gauge, LineChart, ListPlus, Moon, Siren, Sun, Wind } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -15,6 +15,7 @@ const NAV = [
   { href: "/power-curve", label: "Power Curve", icon: LineChart },
   { href: "/events", label: "Events & Diagnose", icon: Siren },
   { href: "/pipeline", label: "Pipeline", icon: Activity },
+  { href: "/turbines", label: "Turbinen", icon: ListPlus },
 ];
 
 function subscribeClock(onTick: () => void) {

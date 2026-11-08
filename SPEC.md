@@ -110,6 +110,8 @@ Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüsse
 ### Turbine
 `id`, `name` (unique), `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), `rated_power_kw` (Float).
 
+Turbinen entstehen auf zwei Wegen: über den Seed (`db/seed/turbines.json`, feste UUIDs) oder zur Laufzeit über `POST /api/v1/turbines` (§6, M9, UUID vom Server). Beide Wege prüfen dieselben Regeln (Cut-in < Cut-out, Nennleistung > 0, Kennlinie mit ≥ 2 streng steigenden Stützpunkten, die bei der Nennleistung endet).
+
 ### PowerCurvePoint (Soll-Kennlinie)
 `id`, `turbine_id` (FK), `wind_speed_ms`, `power_kw`. Unique (`turbine_id`, `wind_speed_ms`). Die Soll-Leistung wird per **linearer Interpolation** zwischen den Stützpunkten berechnet; oberhalb Nennwind konstant `rated_power_kw`.
 
@@ -245,9 +247,16 @@ Mehrere zutreffende Regeln → mehrere `DiagnosticLog`-Einträge.
 
 ---
 
-## 6. Backend-API (lesend, unter `/api/v1`)
+## 6. Backend-API (unter `/api/v1`)
 
-`GET /health` · `GET /turbines` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins und `filter_reason`) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe und DLQ-Anzahl über die RabbitMQ-Management-API, letzter Bin und letzter Datenempfang je Turbine) · `POST /ingest/telemetry`.
+`GET /health` · `GET /turbines` · `POST /turbines` · `GET /turbines/{id}` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins und `filter_reason`) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe und DLQ-Anzahl über die RabbitMQ-Management-API, letzter Bin und letzter Datenempfang je Turbine) · `POST /ingest/telemetry`.
+
+Turbinen anlegen (M9):
+- `POST /turbines` mit `name`, `location`, `cut_in_speed_ms`, `cut_out_speed_ms`, `rated_power_kw` und `power_curve` (Liste aus `wind_speed_ms`/`power_kw`). Regeln wie beim Seed (§3), Name ohne führende/folgende Leerzeichen, 1–100 Zeichen, Standort 1–200 Zeichen.
+- Antwort `201` mit den Stammdaten und der Kennlinie; ungültige Daten `422`, Name schon vergeben `409`.
+- Turbine und Kennlinie werden in einer Transaktion geschrieben. Ändern und Löschen gibt es nicht (Messdaten, Events und Diagnosen hängen an der Turbine).
+- `GET /turbines/{id}` liefert dieselben Stammdaten und die Kennlinie (u. a. für den Simulator und als Vorlage im Dashboard).
+- Ingestion und `POST /ingest/telemetry` akzeptieren Messwerte der neuen Turbine nach dem nächsten Registry-Refresh (`REGISTRY_REFRESH_S`).
 
 Das Backend serviert selbst unter `/api/v1/...`; Nginx reicht `/api/` unverändert durch. Docker-Healthcheck auf `/api/v1/health`. OpenAPI-Doku unter `/api/docs`.
 
@@ -287,6 +296,15 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 | T3 | schleichende Verschmutzung: Leistung sinkt linear über die 8 Backfill-Tage bis ~15 %, danach konstant |
 | T4 | Pitch-Fehlstellung ab Tag 7: Pitch +8°, Leistung × (1 − 2,5 %/° × 8°) = **−20 %** bei jeder Windgeschwindigkeit (Demo-Annahme, `SIM_PITCH_LOSS_PCT_PER_DEG`) |
 | T5+ | gesund (Seed und Simulator erzeugen T5 … Tn als Kopie von T1 mit IDs `00000000-0000-4000-8000-<n>`) |
+| per API angelegt (M9) | gesund, mit eigener Kennlinie, Cut-in/Cut-out und Nennleistung |
+
+**Per API angelegte Turbinen (M9):**
+- Der Simulator fragt alle `SIM_TURBINE_REFRESH_S` (Default 60 s) `GET {SIM_API_URL}/turbines` ab und lädt unbekannte Turbinen über `GET /turbines/{id}`.
+- Beim Start übernimmt er alle schon vorhandenen Turbinen sofort, sie bekommen also auch den Backfill. Später angelegte Turbinen übernimmt er erst, wenn er sie in **zwei aufeinanderfolgenden Abfragen** gesehen hat. Mit `SIM_TURBINE_REFRESH_S ≥ REGISTRY_REFRESH_S` kennt die Ingestion die Turbine dann schon, und die ersten Messwerte landen nicht in der DLQ.
+- Turbinen mit Seed-ID (`00000000-0000-4000-8000-…`) übernimmt er nie aus der API; für sie gilt weiter `SIM_TURBINE_COUNT`. Neue Turbinen sind gesund, die Szenarien bleiben an T2–T4 gebunden.
+- Danach liefert er für sie Echtzeit-Daten (kein nachträglicher Backfill). Bis der erste 10-Min-Bin geschlossen und analysiert ist, zeigt das Dashboard „Keine Daten“.
+- Ist das Backend nicht erreichbar, arbeitet der Simulator mit den bekannten Turbinen weiter und versucht es beim nächsten Intervall erneut.
+- Der Windverlauf neu übernommener Turbinen nutzt denselben Park-Wind; die Zufallsfolge der Seed-Turbinen verschiebt sich dadurch ab diesem Zeitpunkt (Determinismus gilt für einen Lauf ohne Laufzeit-Änderungen).
 
 **Ereignisse (alle Parameter per `.env`):**
 - Sturmphase an Tag 5 ab Stunde 12 (ab Tagesbeginn), Dauer 3 h, Wind 28 m/s (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
@@ -297,7 +315,7 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 
 ## 8. Dashboard (Next.js, nur über das Gateway unter `/`)
 
-Greift **nur über die Lese-API** `/api/v1` zu, nicht auf die Datenbank. Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
+Greift **nur über die API** `/api/v1` zu, nicht auf die Datenbank. Einzige Schreibfunktion ist das Anlegen von Turbinen (M9). Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
 
 - **Aktualisierung:** alle `DASHBOARD_REFRESH_S` (Default 15 s) per SWR. Unveränderte Antworten zeichnen nichts neu.
 - **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT` und `SEVERITY_HIGH_PCT` kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
@@ -305,7 +323,7 @@ Greift **nur über die Lese-API** `/api/v1` zu, nicht auf die Datenbank. Der Con
 - **Darstellung:** dunkles Leitstand-Design als Standard, helles Design umschaltbar (im Browser gespeichert). Ampelfarben nie allein, immer mit Text oder Symbol. WCAG-AA-Kontrast, per Tastatur bedienbar, ARIA-Beschriftungen für Tabellen, Gauges und Diagramme. Ab 360 px Breite nutzbar.
 - **Formate:** deutsche Zahlen, 24-h-Zeit in Browser-Ortszeit, UTC im Tooltip.
 - **Adressen:** stabile URL je Seite und je Event (`/events/{id}`); Filter und Auswahl stehen in der URL.
-- **Nur echte API-Daten:** keine Wetterdaten, keine Karten mit erfundenen Koordinaten, keine Steuerelemente.
+- **Nur echte API-Daten:** keine Wetterdaten, keine Karten mit erfundenen Koordinaten, keine Steuerelemente für die Anlagen.
 
 Seiten:
 
@@ -317,6 +335,7 @@ Seiten:
 2. **Power Curve (`/power-curve`):** Turbine und Zeitraum wählbar. Ist-Punkte gegen die Soll-Kennlinie mit ±12-%-Band; gefilterte Bins grau mit Grund im Tooltip. Zusatzkachel mit Bins gesamt, gültig und gefiltert nach Grund.
 3. **Events & Diagnose (`/events`, `/events/{id}`):** Tabelle mit Filtern (Turbine, Schwere, Status). Detail mit Status, Schwere, maximaler Abweichung und Ende; wahrscheinliche Ursachen mit Konfidenz, Messwerte, „Was bedeutet das?“, „Empfohlene Prüfung“ und dem Hinweis, wie oft das Event kurz unterbrochen wurde.
 4. **Pipeline (`/pipeline`):** Datenfluss Simulator → RabbitMQ → Ingestion → Aggregation → Analyse mit Status je Stufe, soweit die API ihn liefert; Queue-Tiefe, DLQ-Anzahl, letzter Empfang und letzter Bin je Turbine. Teilergebnisse der API werden angezeigt.
+5. **Turbinen (`/turbines`, M9):** Tabelle aller Turbinen (Name, Standort, Nennleistung, Ampel) und Formular „Turbine hinzufügen“. Die Kennlinie wird als CSV (`wind_speed_ms,power_kw`) eingegeben und ist mit der Kennlinie einer bestehenden Turbine vorbelegt (Vorlage wählbar). Fehler der API (422, 409) erscheinen als deutsche Meldung am Formular; nach Erfolg erscheint die Turbine ohne Neuladen in der Tabelle und in der Übersicht mit dem Hinweis, dass Daten erst nach dem nächsten Simulator-Abgleich und dem ersten 10-Min-Bin eintreffen.
 
 ---
 
@@ -376,6 +395,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M7 | Backend-API, Dashboard, Nginx-Gateway | Alle Dashboard-Seiten funktionieren |
 | M7b | Dashboard von Streamlit auf Next.js umgestellt (Begründung in `ARCHITEKTUR.md`), Backend unverändert | Vier Seiten im Stack, Vitest und Playwright grün, Einstellungen zur Laufzeit belegt |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |
+| M9 | Turbinen zur Laufzeit anlegen: `POST/GET /turbines`, Seite `/turbines`, Simulator übernimmt neue Turbinen | Turbine im Dashboard angelegt, nach Abgleich Messwerte und Bins im Stack, keine DLQ-Einträge für sie |
 
 ---
 
@@ -398,3 +418,5 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
   - Gelöst in M6c durch die Zusammenführungsregel (§5.2): Bei allen 6 gemessenen Startzeiten entsteht je Fehlerturbine genau ein Event; die Unterbrechungen sind über `reopen_count` sichtbar.
 - **Zwei Störungen innerhalb von 24 h verschmelzen:** Beginnt ein neuer, eigenständiger Fehler weniger als `EVENT_MERGE_GAP_HOURS` nach dem Ende eines Events derselben Turbine, wird er als Fortsetzung des alten Events geführt (`start_time` des alten Events, `reopen_count` > 0). Die Diagnose läuft nach dem Wiederöffnen neu und zeigt die aktuelle Ursache.
 - **Laufzeit:** Die 5 Minuten aus §11 sind ein Richtwert und hängen von den Docker-Ressourcen ab (gemessen 185–299 s bei 4 CPUs / 3,8 GB, langsamer bei ausgelasteter VM). Empfohlen: 4 CPUs und 6 GB RAM für Docker.
+- **Turbinen anlegen ohne Anmeldung (M9):** `POST /api/v1/turbines` ist wie die übrige API nicht geschützt. Das ist für die lokale Demo hinter dem Gateway gedacht; vor einem Betrieb im Netz braucht die API eine Authentifizierung.
+- **Keine Bearbeitung, kein Löschen (M9):** Angelegte Turbinen lassen sich über die API weder ändern noch löschen. Ein Tippfehler im Namen oder in der Kennlinie wird über die Datenbank (`docker compose exec postgres psql …`) korrigiert, solange noch keine Messdaten an der Turbine hängen.

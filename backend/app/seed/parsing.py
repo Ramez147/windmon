@@ -66,12 +66,31 @@ def parse_power_curve(text: str) -> list[CurvePoint]:
         except ValidationError as exc:
             raise SeedError(f"power curve row {line_no}: {exc}") from exc
 
+    check_curve_shape(points)
+    return points
+
+
+def check_curve_shape(points: list[CurvePoint]) -> None:
+    """At least 2 points with strictly increasing wind speeds (seed and API, SPEC §3)."""
     if len(points) < 2:
         raise SeedError("power curve needs at least 2 points")
     for previous, current in itertools.pairwise(points):
         if current.wind_speed_ms <= previous.wind_speed_ms:
             raise SeedError("power curve wind speeds must be strictly increasing")
-    return points
+
+
+def check_curve_ends_at_rated(points: list[CurvePoint], rated_power_kw: float, name: str) -> None:
+    """The curve must top out exactly at rated power at its last point.
+
+    Above the last point the analyzer assumes constant rated power (SPEC §3), so the
+    curve and `rated_power_kw` have to agree.
+    """
+    peak = max(point.power_kw for point in points)
+    if peak != rated_power_kw or points[-1].power_kw != rated_power_kw:
+        raise SeedError(
+            f"power curve of turbine {name} must end at rated power "
+            f"{rated_power_kw} kW (peak {peak} kW, last {points[-1].power_kw} kW)"
+        )
 
 
 def parse_turbines(text: str) -> list[TurbineSeed]:
@@ -89,17 +108,8 @@ def parse_turbines(text: str) -> list[TurbineSeed]:
 
 
 def check_curve_matches_turbine(curve: list[CurvePoint], turbine: TurbineSeed) -> None:
-    """The curve must top out exactly at the turbine's rated power at its last point.
-
-    Above the last point the analyzer assumes constant rated power (SPEC §3), so the
-    curve and `rated_power_kw` have to agree.
-    """
-    peak = max(point.power_kw for point in curve)
-    if peak != turbine.rated_power_kw or curve[-1].power_kw != turbine.rated_power_kw:
-        raise SeedError(
-            f"power curve of turbine {turbine.name} must end at rated power "
-            f"{turbine.rated_power_kw} kW (peak {peak} kW, last {curve[-1].power_kw} kW)"
-        )
+    """Seed variant of `check_curve_ends_at_rated`."""
+    check_curve_ends_at_rated(curve, turbine.rated_power_kw, turbine.name)
 
 
 def extend_turbines(turbines: list[TurbineSeed], count: int) -> list[TurbineSeed]:

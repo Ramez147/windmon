@@ -38,6 +38,12 @@ class SimSettings(BaseSettings):
     sim_publish_batch: int = Field(default=500, ge=1)
     sim_malformed_rate: float = Field(default=0.02, ge=0, le=1)
 
+    # Turbines created via the API (SPEC §7, M9)
+    sim_api_url: str = "http://backend:8000/api/v1"
+    sim_api_timeout_s: float = Field(default=5.0, gt=0)
+    # Should be >= REGISTRY_REFRESH_S so the ingestion knows a new turbine before its data
+    sim_turbine_refresh_s: float = Field(default=60.0, gt=0)
+
     # Healthy turbine physics (demo assumptions)
     sim_restart_wind_ms: float = 20.0
     sim_wind_mean_ms: float = 8.0

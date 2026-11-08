@@ -85,6 +85,85 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Create Turbine",
+        "description": "Turbine mit Soll-Kennlinie anlegen (M9). Gleiche Regeln wie der Seed.",
+        "operationId": "create_turbine_api_v1_turbines_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurbineCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Name schon vergeben"
+          },
+          "422": {
+            "description": "Ungültige Stammdaten oder Kennlinie"
+          }
+        }
+      }
+    },
+    "/api/v1/turbines/{turbine_id}": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Turbine Detail",
+        "operationId": "turbine_detail_api_v1_turbines__turbine_id__get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/turbines/{turbine_id}/telemetry": {
@@ -460,13 +539,16 @@
         "properties": {
           "wind_speed_ms": {
             "type": "number",
+            "minimum": 0.0,
             "title": "Wind Speed Ms"
           },
           "power_kw": {
             "type": "number",
+            "minimum": 0.0,
             "title": "Power Kw"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "wind_speed_ms",
@@ -1003,6 +1085,118 @@
           "grey"
         ],
         "title": "TrafficLight"
+      },
+      "TurbineCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "examples": [
+              "T5"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Location",
+            "examples": [
+              "Windpark Nord, Standort 5"
+            ]
+          },
+          "cut_in_speed_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Cut In Speed Ms",
+            "examples": [
+              3.0
+            ]
+          },
+          "cut_out_speed_ms": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Cut Out Speed Ms",
+            "examples": [
+              25.0
+            ]
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Rated Power Kw",
+            "examples": [
+              2000.0
+            ]
+          },
+          "power_curve": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "type": "array",
+            "title": "Power Curve",
+            "description": "Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "location",
+          "cut_in_speed_ms",
+          "cut_out_speed_ms",
+          "rated_power_kw",
+          "power_curve"
+        ],
+        "title": "TurbineCreate"
+      },
+      "TurbineDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "cut_in_speed_ms": {
+            "type": "number",
+            "title": "Cut In Speed Ms"
+          },
+          "cut_out_speed_ms": {
+            "type": "number",
+            "title": "Cut Out Speed Ms"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "power_curve": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "type": "array",
+            "title": "Power Curve"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "location",
+          "cut_in_speed_ms",
+          "cut_out_speed_ms",
+          "rated_power_kw",
+          "power_curve"
+        ],
+        "title": "TurbineDetail"
       },
       "TurbineList": {
         "properties": {

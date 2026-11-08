@@ -48,6 +48,27 @@ export interface paths {
         /** List Turbines */
         get: operations["list_turbines_api_v1_turbines_get"];
         put?: never;
+        /**
+         * Create Turbine
+         * @description Turbine mit Soll-Kennlinie anlegen (M9). Gleiche Regeln wie der Seed.
+         */
+        post: operations["create_turbine_api_v1_turbines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turbines/{turbine_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Turbine Detail */
+        get: operations["turbine_detail_api_v1_turbines__turbine_id__get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -375,6 +396,59 @@ export interface components {
          * @enum {string}
          */
         TrafficLight: "green" | "yellow" | "red" | "grey";
+        /** TurbineCreate */
+        TurbineCreate: {
+            /**
+             * Name
+             * @example T5
+             */
+            name: string;
+            /**
+             * Location
+             * @example Windpark Nord, Standort 5
+             */
+            location: string;
+            /**
+             * Cut In Speed Ms
+             * @example 3
+             */
+            cut_in_speed_ms: number;
+            /**
+             * Cut Out Speed Ms
+             * @example 25
+             */
+            cut_out_speed_ms: number;
+            /**
+             * Rated Power Kw
+             * @example 2000
+             */
+            rated_power_kw: number;
+            /**
+             * Power Curve
+             * @description Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung
+             */
+            power_curve: components["schemas"]["CurvePoint"][];
+        };
+        /** TurbineDetail */
+        TurbineDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Location */
+            location: string;
+            /** Cut In Speed Ms */
+            cut_in_speed_ms: number;
+            /** Cut Out Speed Ms */
+            cut_out_speed_ms: number;
+            /** Rated Power Kw */
+            rated_power_kw: number;
+            /** Power Curve */
+            power_curve: components["schemas"]["CurvePoint"][];
+        };
         /** TurbineList */
         TurbineList: {
             /** Items */
@@ -528,6 +602,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurbineList"];
+                };
+            };
+        };
+    };
+    create_turbine_api_v1_turbines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurbineCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineDetail"];
+                };
+            };
+            /** @description Name schon vergeben */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ungültige Stammdaten oder Kennlinie */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    turbine_detail_api_v1_turbines__turbine_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turbine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

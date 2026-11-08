@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated
@@ -10,6 +11,7 @@ from app.api.deps import check_limit, get_connection, get_state
 from app.api.status import backfill_running, traffic_light
 from app.repositories import analysis as analysis_repo
 from app.repositories import read
+from app.repositories import turbines as turbines_repo
 from app.schemas.api import (
     CurvePoint,
     EventSummary,
@@ -20,9 +22,12 @@ from app.schemas.api import (
     TurbineList,
     TurbineOverview,
 )
+from app.schemas.turbines import TurbineCreate, TurbineDetail
 
 if TYPE_CHECKING:
     from app.api.main import AppState
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["turbines"])
 
@@ -74,6 +79,36 @@ def list_turbines(connection: Conn, state: State) -> TurbineList:
             timedelta(seconds=settings.backfill_recent_s),
         )
     return TurbineList(items=items, backfill_running=running)
+
+
+@router.post(
+    "/turbines",
+    response_model=TurbineDetail,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        409: {"description": "Name schon vergeben"},
+        422: {"description": "Ungültige Stammdaten oder Kennlinie"},
+    },
+)
+def create_turbine(body: TurbineCreate, state: State) -> TurbineDetail:
+    """Turbine mit Soll-Kennlinie anlegen (M9). Gleiche Regeln wie der Seed."""
+    try:
+        with state.engine.begin() as connection:
+            turbine_id = turbines_repo.create_turbine(connection, body)
+    except turbines_repo.DuplicateTurbineNameError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"Eine Turbine mit dem Namen „{exc}“ gibt es schon."
+        ) from exc
+    logger.info("turbine %s created via API: %s", turbine_id, body.name)
+    return TurbineDetail(id=turbine_id, **body.model_dump())
+
+
+@router.get("/turbines/{turbine_id}", response_model=TurbineDetail)
+def turbine_detail(turbine_id: uuid.UUID, connection: Conn) -> TurbineDetail:
+    detail = turbines_repo.turbine_detail(connection, turbine_id)
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"turbine {turbine_id} not found")
+    return detail
 
 
 @router.get("/turbines/{turbine_id}/telemetry", response_model=Page[TelemetryBin])

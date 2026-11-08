@@ -10,6 +10,7 @@ import {
   type PipelineStatus,
   type PowerCurve,
   type TelemetryPage,
+  type TurbineDetail,
   type TurbineList,
 } from "./api";
 import { useConfig } from "./config";
@@ -49,6 +50,10 @@ export const useTelemetry = (turbineId: string | null, from: string | null, to: 
   usePolled<TelemetryPage>(
     turbineId ? `/turbines/${turbineId}/telemetry${query({ from, to, limit: 2000 })}` : null,
   );
+
+/** Master data and curve of one turbine; changes only when created, so no polling. */
+export const useTurbineDetail = (turbineId: string | null) =>
+  usePolled<TurbineDetail>(turbineId ? `/turbines/${turbineId}` : null, { refreshInterval: 0 });
 
 export const usePipeline = () => usePolled<PipelineStatus>("/pipeline/status");
 

@@ -371,6 +371,24 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Schwellen über die API statt über die Dashboard-Umgebung
 - Kurzursache direkt in der Event-Liste; das Dashboard lädt sie heute einzeln über `events/{id}`
 
+### M9 – Turbinen zur Laufzeit anlegen – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §6, §7, §8 Seite 5, §12, §13):**
+- **Backend:** `POST /api/v1/turbines` (201, 409 bei vergebenem Namen, 422 bei ungültigen Daten) und `GET /api/v1/turbines/{id}` mit Stammdaten und Kennlinie. Gleiche Prüfregeln wie der Seed (`check_curve_shape`, `check_curve_ends_at_rated` in `app/seed/parsing.py`), Pydantic-Modell `app/schemas/turbines.py`, Schreiben in einer Transaktion (`app/repositories/turbines.py`). Ein gemeinsames `CurvePoint`-Modell für Seed, Referenzkurve und API.
+- **Simulator:** `windsim/catalog.py` fragt alle `SIM_TURBINE_REFRESH_S` die API ab. Beim ersten erfolgreichen Abruf übernimmt er alle vorhandenen Nicht-Seed-Turbinen, später neue erst beim zweiten Sehen (Ingestion-Registry kennt sie dann). Übernommene Turbinen sind gesund (`scenarios=False`), Seed-IDs werden nie aus der API übernommen.
+- **Dashboard:** Seite `/turbines` (Navigation „Turbinen“) mit Tabelle und Formular; Kennlinie als CSV, vorbelegt aus einer wählbaren Vorlage; deutsche Prüfmeldungen vor dem Senden, 409/422 der API am Formular.
+- **Neue Variablen:** `SIM_API_URL`, `SIM_API_TIMEOUT_S`, `SIM_TURBINE_REFRESH_S` (in `.env.example` dokumentiert).
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 348 Tests (92 %), Simulator 42, Dashboard 45 Vitest, OpenAPI und API-Typen aktuell.
+- Stack: Turbine „Nord-1“ im Dashboard angelegt (10:30 UTC). Ingestion-Registry kannte sie ab 10:31:01, Simulator übernahm sie 10:32:00 (zweiter Abruf). Messwerte in `raw_telemetry`, keine DLQ-Meldung für ihre ID.
+- Beim Stack-Neustart war das Backend beim ersten Simulator-Abruf noch nicht bereit; der Simulator lief mit den Seed-Turbinen weiter und holte den Abruf im nächsten Intervall nach.
+
+**Offen:**
+- Bins und Analyse für „Nord-1“ im Stack noch nicht angesehen (Live-Daten erst nach dem Backfill des Simulator-Neustarts).
+- Gemockte Playwright-Tests für `/turbines` fehlen noch (Vitest deckt Formular, Fehler und Erfolg ab).
+- Bekannt: Eine per API angelegte Turbine namens „T5“ würde später den Seed-Eintrag T5 (`SIM_TURBINE_COUNT=5`) blockieren (Name unique).
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

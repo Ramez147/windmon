@@ -8,6 +8,9 @@ from pydantic import AwareDatetime, BaseModel, Field
 from app.api.status import TrafficLight
 from app.core.enums import EventStatus, FilterReason, Severity, StatusFlag
 
+# One curve point model for seed, reference curve and created turbines (M9)
+from app.seed.parsing import CurvePoint as CurvePoint
+
 
 class EventSummary(BaseModel):
     id: uuid.UUID
@@ -71,11 +74,6 @@ class TelemetryBin(BaseModel):
     is_valid: bool
     filter_reason: FilterReason | None
     deviation_pct: float | None
-
-
-class CurvePoint(BaseModel):
-    wind_speed_ms: float
-    power_kw: float
 
 
 class PowerCurvePoint(BaseModel):

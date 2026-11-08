@@ -44,6 +44,8 @@ class _TurbineState:
     spec: TurbineSpec
     deviation: _OrnsteinUhlenbeck
     stopped_for_storm: bool = False
+    # Fault scenarios are tied to the seed position (T2-T4); API turbines stay healthy
+    scenarios: bool = True
 
 
 @dataclass
@@ -69,6 +71,15 @@ class ParkModel:
             _TurbineState(t, _OrnsteinUhlenbeck(std=s.sim_wind_turbine_std_ms, decay=decay))
             for t in self.turbines
         ]
+
+    def add_turbine(self, spec: TurbineSpec) -> None:
+        """Adopt a turbine at runtime (SPEC §7, M9): healthy, samples from the next step on."""
+        if any(state.spec.id == spec.id for state in self._states):
+            return
+        s = self.settings
+        decay = math.exp(-s.sim_sample_interval_s / s.sim_wind_correlation_time_s)
+        deviation = _OrnsteinUhlenbeck(std=s.sim_wind_turbine_std_ms, decay=decay)
+        self._states.append(_TurbineState(spec, deviation, scenarios=False))
 
     def begin(self, start: datetime) -> None:
         """Simulation start = beginning of day 1 of the scenario calendar (SPEC §7)."""
@@ -130,6 +141,8 @@ class ParkModel:
             state.stopped_for_storm = False
 
         # Scenarios (SPEC §7): T2 = index 1 yaw, T3 = index 2 soiling, T4 = index 3 pitch
+        if not state.scenarios:
+            index = -1
         yaw = s.sim_yaw_noise_std_deg * rng.gauss()
         if index == 1 and t >= self._day_start(s.sim_t2_yaw_start_day):
             yaw += s.sim_t2_yaw_error_deg
