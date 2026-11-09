@@ -29,6 +29,19 @@ Stoppen, die Daten bleiben erhalten (mit `-v` werden sie gelöscht):
 docker compose down
 ```
 
+## Funktionen
+
+| Seite | Inhalt |
+|---|---|
+| Übersicht | Ampel je Anlage, offene Meldungen, interaktive Satellitenkarte mit den Anlagen an ihren Koordinaten |
+| Power Curve | Ist-Werte gegen Soll-Kennlinie mit Toleranzgrenze, Werte unter Toleranz hervorgehoben, Filtergründe |
+| Anlagen-Cockpit | Leistung, Temperaturen mit Warngrenzen, Komponentenzustand, Verluste nach Ursache, IEC-61400-26-Zeitanteile |
+| Messwerte | Zeitreihen der 10-Minuten-Werte, Windrose |
+| Park-Vergleich | Energie, Verfügbarkeit und Abweichung aller Anlagen je Tag |
+| Events & Diagnose | Unterleistungs-Events mit regelbasierter Ursache, Konfidenz und Handlungshinweis |
+| Pipeline | Datenfluss, Warteschlangen, Datenaktualität je Anlage |
+| Turbinen | Stammdaten und Kartenposition, neue Anlagen mit eigener Kennlinie anlegen |
+
 ## Architektur
 
 ```
