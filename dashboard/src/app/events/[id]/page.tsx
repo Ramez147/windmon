@@ -6,7 +6,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   return (
     <>
-      <h1 className="page-title">Events &amp; Diagnose</h1>
+      <header className="page-head">
+        <h1 className="page-title">Events &amp; Diagnose</h1>
+        <p className="page-lead">Verlauf der Abweichung und mögliche Ursachen mit Konfidenz.</p>
+      </header>
       <EventDetailView id={id} />
     </>
   );

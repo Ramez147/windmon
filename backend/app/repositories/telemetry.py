@@ -59,6 +59,11 @@ def fetch_raw(
             RawTelemetry.generator_temp_c,
             RawTelemetry.yaw_error_deg,
             RawTelemetry.status_flag,
+            RawTelemetry.wind_direction_deg,
+            RawTelemetry.rotor_speed_rpm,
+            RawTelemetry.ambient_temp_c,
+            RawTelemetry.main_bearing_temp_c,
+            RawTelemetry.gearbox_oil_temp_c,
         )
         .where(
             RawTelemetry.turbine_id == turbine_id,

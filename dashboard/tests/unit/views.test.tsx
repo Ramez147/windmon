@@ -4,9 +4,12 @@ import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CockpitView } from "@/components/CockpitView";
 import { EventDetailView } from "@/components/EventDetailView";
 import { EventsView } from "@/components/EventsView";
 import { OverviewView } from "@/components/OverviewView";
+import { MeasurementsView } from "@/components/MeasurementsView";
+import { ParkView, rangeStart } from "@/components/ParkView";
 import { binStats, PowerCurveView } from "@/components/PowerCurveView";
 import { pipelineStages, PipelineView } from "@/components/PipelineView";
 
@@ -14,11 +17,14 @@ import {
   EVENT_DETAIL,
   EVENT_ID,
   EVENTS,
+  INSIGHTS,
   NO_EVENTS,
+  PARK_DAILY,
   PIPELINE,
   PIPELINE_NO_BROKER,
   POWER_CURVE,
   TELEMETRY,
+  TELEMETRY_EXTRAS,
   TURBINES,
 } from "../fixtures";
 
@@ -28,6 +34,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () => searchParams.current,
+}));
+
+// Leaflet needs real layout and network tiles; the map itself is covered by the browser tests.
+vi.mock("@/components/ParkMap", () => ({
+  ParkMap: ({ turbines }: { turbines: { name: string }[] }) => (
+    <div data-testid="park-map">{turbines.length} Turbinen</div>
+  ),
 }));
 
 type Routes = Record<string, unknown>;
@@ -70,6 +83,9 @@ describe("every view reports a failing API with a retry button", () => {
     ["events", <EventsView key="e" />],
     ["event detail", <EventDetailView key="d" id={EVENT_ID} />],
     ["pipeline", <PipelineView key="l" />],
+    ["measurements", <MeasurementsView key="m" />],
+    ["park", <ParkView key="k" />],
+    ["cockpit", <CockpitView key="c" />],
   ];
 
   it.each(views)("%s", async (_name, view) => {
@@ -113,6 +129,15 @@ describe("overview", () => {
     expect(await screen.findByText("Fehlausrichtung der Gondel (Yaw-Error)")).toBeInTheDocument();
     expect(screen.getByText("Deutliche Unterleistung")).toBeInTheDocument();
     expect(screen.queryByText(/Backfill läuft/)).not.toBeInTheDocument();
+  });
+
+  it("shows the park map and lists turbines without coordinates", async () => {
+    serve(FULL);
+    show(<OverviewView />);
+
+    expect(await screen.findByTestId("park-map")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^T4: .*ohne Koordinaten/ })).toBeInTheDocument();
+    expect(screen.getByText(/nicht auf der Karte: T4/)).toBeInTheDocument();
   });
 
   it("announces a running backfill", async () => {
@@ -229,5 +254,68 @@ describe("pipeline", () => {
     expect(stages.map((stage) => stage.name)).toEqual(["Simulator", "RabbitMQ", "Ingestion", "Aggregation", "Analyse"]);
     expect(stages[0]?.state).toBe("kein eigener Status");
     expect(stages[4]?.state).toBe("kein eigener Status");
+  });
+});
+
+describe("measurements", () => {
+  it("shows stats and the wind rose table for the selected turbine", async () => {
+    searchParams.current = new URLSearchParams({ turbine: TURBINES.items[1]?.id ?? "" });
+    const fetchMock = serve({ "/turbines": TURBINES, [`/turbines/${TURBINES.items[1]?.id}/telemetry`]: TELEMETRY_EXTRAS });
+    show(<MeasurementsView />);
+
+    expect(await screen.findByText("Zeitreihen T2")).toBeInTheDocument();
+    const wind = screen.getByRole("row", { name: /Windgeschwindigkeit/ });
+    expect(wind).toHaveTextContent("6,0");
+    expect(wind).toHaveTextContent("10,0");
+    expect(wind).toHaveTextContent("14,0");
+    expect(screen.getByRole("row", { name: /^WSW/ })).toHaveTextContent("50,0 %");
+    // 24 h before the newest bin by default
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("from=2026-11-02T11%3A50%3A00.000Z");
+  });
+
+  it("says so when the period has no bins", async () => {
+    serve({ "/turbines": TURBINES, "/turbines/": TELEMETRY });
+    show(<MeasurementsView />);
+    expect(await screen.findByText(/noch keine 10-Minuten-Werte/)).toBeInTheDocument();
+  });
+});
+
+describe("park comparison", () => {
+  it("shows park KPIs and the per-turbine table", async () => {
+    serve({ "/park/daily": PARK_DAILY });
+    show(<ParkView />);
+
+    expect(await screen.findByText("57,0")).toBeInTheDocument();
+    const rows = screen.getAllByRole("row", { name: /^T2/ });
+    expect(rows.some((row) => row.textContent?.includes("97,2 %"))).toBe(true); // totals table
+    expect(rows.some((row) => row.textContent?.includes("20,0 %"))).toBe(true); // heatmap table
+    expect(screen.getAllByRole("columnheader", { name: "2026-11-03" }).length).toBe(1);
+  });
+
+  it("requests whole UTC days", () => {
+    expect(rangeStart(8, Date.parse("2026-11-08T13:20:00Z"))).toBe("2026-11-01T00:00:00.000Z");
+  });
+});
+
+describe("cockpit", () => {
+  it("shows power, temperatures, components and IEC shares of the selected turbine", async () => {
+    searchParams.current = new URLSearchParams({ turbine: TURBINES.items[0]?.id ?? "" });
+    const fetchMock = serve({ "/turbines": TURBINES, [`/turbines/${TURBINES.items[0]?.id}/insights`]: INSIGHTS });
+    show(<CockpitView />);
+
+    expect(await screen.findByText("Energieverluste nach Ursache")).toBeInTheDocument();
+    expect(screen.getByText("13,4 U/min")).toBeInTheDocument();
+    expect(screen.getByText("71,3 °C")).toBeInTheDocument();
+    expect(screen.getByText("Getriebe: Maximum 72,0 °C über der Warngrenze 70 °C.")).toBeInTheDocument();
+    expect(screen.getByText("Volle Leistung")).toBeInTheDocument();
+    expect(screen.getByText("75 %")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Störung/ })).toHaveTextContent("2,40");
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/turbines/${TURBINES.items[0]?.id}/insights?from=`);
+  });
+
+  it("says so when the turbine has no bins yet", async () => {
+    serve({ "/turbines": TURBINES, "/turbines/": { ...INSIGHTS, latest: null } });
+    show(<CockpitView />);
+    expect(await screen.findByText(/noch keine 10-Minuten-Werte/)).toBeInTheDocument();
   });
 });

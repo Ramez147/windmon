@@ -12,7 +12,7 @@ Bin rules:
 
 import math
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import fmean
@@ -49,6 +49,11 @@ class AggregatedBin:
     sample_count: int
     is_valid: bool
     filter_reason: FilterReason | None
+    wind_direction_deg: float | None = None
+    rotor_speed_rpm: float | None = None
+    ambient_temp_c: float | None = None
+    main_bearing_temp_c: float | None = None
+    gearbox_oil_temp_c: float | None = None
 
 
 def bin_start(ts: datetime, bin_size_s: int) -> datetime:
@@ -76,6 +81,24 @@ def _most_common_status(samples: Sequence[RawSample]) -> StatusFlag:
     return max(StatusFlag, key=lambda f: (counts[f], -list(StatusFlag).index(f)))
 
 
+def circular_mean_deg(angles: Iterable[float]) -> float | None:
+    """Mean direction in [0, 360); None without values or when they cancel out (M10)."""
+    values = list(angles)
+    if not values:
+        return None
+    sin = fmean(math.sin(math.radians(a)) for a in values)
+    cos = fmean(math.cos(math.radians(a)) for a in values)
+    if math.hypot(sin, cos) < 1e-9:
+        return None
+    mean = math.degrees(math.atan2(sin, cos)) % 360
+    return 0.0 if mean >= 360 else mean  # -1e-15 % 360 == 360.0
+
+
+def _mean_present(values: Iterable[float | None]) -> float | None:
+    present = [v for v in values if v is not None]
+    return fmean(present) if present else None
+
+
 def _build(
     start: datetime,
     samples: Sequence[RawSample],
@@ -94,6 +117,13 @@ def _build(
         sample_count=len(samples),
         is_valid=is_valid,
         filter_reason=reason,
+        wind_direction_deg=circular_mean_deg(
+            s.wind_direction_deg for s in samples if s.wind_direction_deg is not None
+        ),
+        rotor_speed_rpm=_mean_present(s.rotor_speed_rpm for s in samples),
+        ambient_temp_c=_mean_present(s.ambient_temp_c for s in samples),
+        main_bearing_temp_c=_mean_present(s.main_bearing_temp_c for s in samples),
+        gearbox_oil_temp_c=_mean_present(s.gearbox_oil_temp_c for s in samples),
     )
 
 

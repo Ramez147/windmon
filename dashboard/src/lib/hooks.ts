@@ -10,6 +10,9 @@ import {
   type PipelineStatus,
   type PowerCurve,
   type TelemetryPage,
+  type ParkDaily,
+  type TurbineDetail,
+  type TurbineInsights,
   type TurbineList,
 } from "./api";
 import { useConfig } from "./config";
@@ -49,6 +52,17 @@ export const useTelemetry = (turbineId: string | null, from: string | null, to: 
   usePolled<TelemetryPage>(
     turbineId ? `/turbines/${turbineId}/telemetry${query({ from, to, limit: 2000 })}` : null,
   );
+
+/** Master data and curve of one turbine; changes only when created, so no polling. */
+export const useTurbineDetail = (turbineId: string | null) =>
+  usePolled<TurbineDetail>(turbineId ? `/turbines/${turbineId}` : null, { refreshInterval: 0 });
+
+/** Daily park statistics; `from` = null uses the backend default range. */
+export const useParkDaily = (from: string | null) => usePolled<ParkDaily>(`/park/daily${query({ from })}`);
+
+/** Cockpit figures of one turbine (M11). */
+export const useInsights = (turbineId: string | null, from: string | null) =>
+  usePolled<TurbineInsights>(turbineId ? `/turbines/${turbineId}/insights${query({ from })}` : null);
 
 export const usePipeline = () => usePolled<PipelineStatus>("/pipeline/status");
 

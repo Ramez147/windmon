@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models import PowerCurvePoint, Turbine
@@ -49,6 +49,13 @@ def seed_database(connection: Connection, seed_dir: Path, turbine_count: int = 0
         )
         # Count via RETURNING: only actually inserted rows come back
         turbines_inserted += len(connection.execute(turbine_stmt).all())
+        if turbine.latitude is not None:
+            # M12: existing seed turbines get coordinates once; set values stay untouched
+            connection.execute(
+                update(Turbine)
+                .where(Turbine.id == turbine.id, Turbine.latitude.is_(None))
+                .values(latitude=turbine.latitude, longitude=turbine.longitude)
+            )
 
         points_stmt = (
             insert(PowerCurvePoint)

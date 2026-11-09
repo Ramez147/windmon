@@ -25,6 +25,8 @@ def calm(settings: SimSettings, **overrides: Any) -> SimSettings:
         "sim_gusts_per_day": 0.0,
         "sim_storm_day": 99.0,
         "sim_power_noise_pct": 0.0,
+        "sim_faults_per_day": 0.0,
+        "sim_maintenance_duration_h": 0.0,
     }
     values.update(overrides)
     return settings.model_copy(update=values)

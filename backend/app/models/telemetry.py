@@ -23,6 +23,13 @@ class RawTelemetry(Base):
     generator_temp_c: Mapped[float]
     yaw_error_deg: Mapped[float]
     status_flag: Mapped[StatusFlag] = mapped_column(str_enum(StatusFlag, "status_flag"))
+    # optional SCADA quantities (M10)
+    wind_direction_deg: Mapped[float | None]
+    rotor_speed_rpm: Mapped[float | None]
+    ambient_temp_c: Mapped[float | None]
+    # component temperatures (M11)
+    main_bearing_temp_c: Mapped[float | None]
+    gearbox_oil_temp_c: Mapped[float | None]
     received_at: Mapped[datetime] = created_timestamp()
 
 
@@ -62,5 +69,12 @@ class TelemetryData(Base):
         str_enum(FilterReason, "filter_reason")
     )
     deviation_pct: Mapped[float | None]
+    # optional SCADA quantities (M10), NULL when no sample of the bin carried them
+    wind_direction_deg: Mapped[float | None]
+    rotor_speed_rpm: Mapped[float | None]
+    ambient_temp_c: Mapped[float | None]
+    # component temperatures (M11)
+    main_bearing_temp_c: Mapped[float | None]
+    gearbox_oil_temp_c: Mapped[float | None]
     # set by the power curve analysis (M5); NULL = not analysed yet
     analyzed_at: Mapped[datetime | None] = utc_timestamp(nullable=True)

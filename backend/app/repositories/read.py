@@ -66,6 +66,8 @@ def turbines(connection: Connection) -> Sequence[Row[Any]]:
             Turbine.name,
             Turbine.location,
             Turbine.rated_power_kw,
+            Turbine.latitude,
+            Turbine.longitude,
             latest_sample.label("latest_sample_at"),
             latest_received.label("latest_received_at"),
             latest_bin.label("latest_bin_at"),
@@ -173,6 +175,11 @@ def telemetry(
             TelemetryData.is_valid,
             TelemetryData.filter_reason,
             TelemetryData.deviation_pct,
+            TelemetryData.wind_direction_deg,
+            TelemetryData.rotor_speed_rpm,
+            TelemetryData.ambient_temp_c,
+            TelemetryData.main_bearing_temp_c,
+            TelemetryData.gearbox_oil_temp_c,
         )
         .where(*conditions)
         .order_by(TelemetryData.timestamp)
@@ -218,3 +225,65 @@ def pipeline_turbines(connection: Connection) -> Sequence[Row[Any]]:
             _newest_sample_received().label("latest_received_at"),
         ).order_by(Turbine.name)
     ).all()
+
+
+def park_bins(connection: Connection, start: datetime, end: datetime) -> Sequence[Row[Any]]:
+    """All turbines' bins in [start, end), for the daily park statistics (M10)."""
+    return connection.execute(
+        select(
+            TelemetryData.turbine_id,
+            TelemetryData.timestamp,
+            TelemetryData.wind_speed_ms,
+            TelemetryData.active_power_kw,
+            TelemetryData.status_flag,
+            TelemetryData.is_valid,
+            TelemetryData.deviation_pct,
+        )
+        .where(TelemetryData.timestamp >= start, TelemetryData.timestamp < end)
+        .order_by(TelemetryData.turbine_id, TelemetryData.timestamp)
+    ).all()
+
+
+def turbine_master(connection: Connection, turbine_id: uuid.UUID) -> Row[Any] | None:
+    """Name, rated power and cut-out of one turbine (M11 insights)."""
+    return connection.execute(
+        select(Turbine.id, Turbine.name, Turbine.rated_power_kw, Turbine.cut_out_speed_ms).where(
+            Turbine.id == turbine_id
+        )
+    ).one_or_none()
+
+
+def insight_bins(
+    connection: Connection, turbine_id: uuid.UUID, start: datetime, end: datetime
+) -> Sequence[Row[Any]]:
+    """One turbine's bins in [start, end) with everything the cockpit needs (M11)."""
+    return connection.execute(
+        select(
+            TelemetryData.timestamp,
+            TelemetryData.wind_speed_ms,
+            TelemetryData.active_power_kw,
+            TelemetryData.status_flag,
+            TelemetryData.is_valid,
+            TelemetryData.filter_reason,
+            TelemetryData.deviation_pct,
+            TelemetryData.rotor_speed_rpm,
+            TelemetryData.generator_temp_c,
+            TelemetryData.main_bearing_temp_c,
+            TelemetryData.gearbox_oil_temp_c,
+            TelemetryData.ambient_temp_c,
+        )
+        .where(*_bin_range(turbine_id, start, end))
+        .order_by(TelemetryData.timestamp)
+    ).all()
+
+
+def open_event_root_causes(connection: Connection, turbine_id: uuid.UUID) -> list[str]:
+    """Root cause texts with the highest confidence of the turbine's open event (M11)."""
+    event = open_events(connection).get(turbine_id)
+    if event is None:
+        return []
+    rows = diagnoses(connection, event.id)
+    if not rows:
+        return []
+    top = rows[0].confidence_score
+    return [row.root_cause for row in rows if row.confidence_score == top]

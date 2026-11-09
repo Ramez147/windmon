@@ -47,6 +47,9 @@ class ValidationLimits:
     generator_temp_max_c: float
     yaw_error_min_deg: float
     yaw_error_max_deg: float
+    rotor_speed_max_rpm: float
+    ambient_temp_min_c: float
+    ambient_temp_max_c: float
     max_future_skew: timedelta
 
     @classmethod
@@ -62,6 +65,9 @@ class ValidationLimits:
             generator_temp_max_c=settings.validation_generator_temp_max_c,
             yaw_error_min_deg=settings.validation_yaw_error_min_deg,
             yaw_error_max_deg=settings.validation_yaw_error_max_deg,
+            rotor_speed_max_rpm=settings.validation_rotor_speed_max_rpm,
+            ambient_temp_min_c=settings.validation_ambient_temp_min_c,
+            ambient_temp_max_c=settings.validation_ambient_temp_max_c,
             max_future_skew=timedelta(seconds=settings.validation_max_future_s),
         )
 
@@ -108,6 +114,12 @@ class TelemetryMessage(BaseModel):
     generator_temp_c: float
     yaw_error_deg: float
     status_flag: StatusFlag
+    # Optional SCADA quantities (M10): missing or null is valid
+    wind_direction_deg: float | None = None
+    rotor_speed_rpm: float | None = None
+    ambient_temp_c: float | None = None
+    main_bearing_temp_c: float | None = None
+    gearbox_oil_temp_c: float | None = None
 
     @field_validator("turbine_id")
     @classmethod
@@ -171,6 +183,37 @@ class TelemetryMessage(BaseModel):
     def _yaw_range(cls, value: float, info: ValidationInfo) -> float:
         limits = _context(info).limits
         return _check_range(value, limits.yaw_error_min_deg, limits.yaw_error_max_deg)
+
+    @field_validator("wind_direction_deg")
+    @classmethod
+    def _direction_range(cls, value: float | None) -> float | None:
+        if value is not None and not 0 <= value < 360:
+            raise ValueError(f"{value} outside allowed range [0, 360)")
+        return value
+
+    @field_validator("rotor_speed_rpm")
+    @classmethod
+    def _rotor_range(cls, value: float | None, info: ValidationInfo) -> float | None:
+        if value is None:
+            return None
+        return _check_range(value, 0.0, _context(info).limits.rotor_speed_max_rpm)
+
+    @field_validator("ambient_temp_c")
+    @classmethod
+    def _ambient_range(cls, value: float | None, info: ValidationInfo) -> float | None:
+        if value is None:
+            return None
+        limits = _context(info).limits
+        return _check_range(value, limits.ambient_temp_min_c, limits.ambient_temp_max_c)
+
+    @field_validator("main_bearing_temp_c", "gearbox_oil_temp_c")
+    @classmethod
+    def _component_temp_range(cls, value: float | None, info: ValidationInfo) -> float | None:
+        """Component temperatures share the generator sensor range (M11)."""
+        if value is None:
+            return None
+        limits = _context(info).limits
+        return _check_range(value, limits.generator_temp_min_c, limits.generator_temp_max_c)
 
 
 def _format_errors(exc: ValidationError) -> list[str]:

@@ -23,6 +23,9 @@ CONTEXT = ValidationContext(
         generator_temp_max_c=200.0,
         yaw_error_min_deg=-180.0,
         yaw_error_max_deg=180.0,
+        rotor_speed_max_rpm=30.0,
+        ambient_temp_min_c=-40.0,
+        ambient_temp_max_c=50.0,
         max_future_skew=timedelta(minutes=5),
     ),
 )
@@ -57,6 +60,11 @@ def test_valid_messages_become_raw_telemetry_rows() -> None:
             "generator_temp_c": 60.0,
             "yaw_error_deg": 1.5,
             "status_flag": "OPERATING",
+            "wind_direction_deg": None,
+            "rotor_speed_rpm": None,
+            "ambient_temp_c": None,
+            "main_bearing_temp_c": None,
+            "gearbox_oil_temp_c": None,
         }
     ]
 

@@ -3,6 +3,7 @@ import logging
 import sys
 import time
 
+from windsim.catalog import TurbineCatalog, poll_turbines, sync_turbines
 from windsim.clock import Simulation
 from windsim.config import SimSettings
 from windsim.malformed import MalformedInjector
@@ -26,8 +27,22 @@ async def run(settings: SimSettings) -> None:
             settings.heartbeat_file.touch()
             last_beat = time.monotonic()
 
+    model = ParkModel(settings, turbines)
+    # Turbines created via the API (M9): existing ones join the backfill, later ones live
+    catalog = TurbineCatalog(known={t.id for t in turbines})
+    await sync_turbines(model, catalog, settings.sim_api_url, settings.sim_api_timeout_s)
+    poller = asyncio.create_task(
+        poll_turbines(
+            model,
+            catalog,
+            settings.sim_api_url,
+            settings.sim_api_timeout_s,
+            settings.sim_turbine_refresh_s,
+        )
+    )
+
     simulation = Simulation(
-        model=ParkModel(settings, turbines),
+        model=model,
         injector=MalformedInjector(settings.sim_malformed_rate, settings.sim_seed + 1),
         publish=publisher.publish,
         backfill_days=settings.sim_backfill_days,
@@ -40,6 +55,7 @@ async def run(settings: SimSettings) -> None:
     try:
         await simulation.run()
     finally:
+        poller.cancel()
         await publisher.close()
 
 

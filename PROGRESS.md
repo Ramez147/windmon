@@ -371,6 +371,133 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Schwellen über die API statt über die Dashboard-Umgebung
 - Kurzursache direkt in der Event-Liste; das Dashboard lädt sie heute einzeln über `events/{id}`
 
+### M9 – Turbinen zur Laufzeit anlegen – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §6, §7, §8 Seite 5, §12, §13):**
+- **Backend:** `POST /api/v1/turbines` (201, 409 bei vergebenem Namen, 422 bei ungültigen Daten) und `GET /api/v1/turbines/{id}` mit Stammdaten und Kennlinie. Gleiche Prüfregeln wie der Seed (`check_curve_shape`, `check_curve_ends_at_rated` in `app/seed/parsing.py`), Pydantic-Modell `app/schemas/turbines.py`, Schreiben in einer Transaktion (`app/repositories/turbines.py`). Ein gemeinsames `CurvePoint`-Modell für Seed, Referenzkurve und API.
+- **Simulator:** `windsim/catalog.py` fragt alle `SIM_TURBINE_REFRESH_S` die API ab. Beim ersten erfolgreichen Abruf übernimmt er alle vorhandenen Nicht-Seed-Turbinen, später neue erst beim zweiten Sehen (Ingestion-Registry kennt sie dann). Übernommene Turbinen sind gesund (`scenarios=False`), Seed-IDs werden nie aus der API übernommen.
+- **Dashboard:** Seite `/turbines` (Navigation „Turbinen“) mit Tabelle und Formular; Kennlinie als CSV, vorbelegt aus einer wählbaren Vorlage; deutsche Prüfmeldungen vor dem Senden, 409/422 der API am Formular.
+- **Neue Variablen:** `SIM_API_URL`, `SIM_API_TIMEOUT_S`, `SIM_TURBINE_REFRESH_S` (in `.env.example` dokumentiert).
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 348 Tests (92 %), Simulator 42, Dashboard 45 Vitest, OpenAPI und API-Typen aktuell.
+- Stack: Turbine „Nord-1“ im Dashboard angelegt (10:30 UTC). Ingestion-Registry kannte sie ab 10:31:01, Simulator übernahm sie 10:32:00 (zweiter Abruf). Messwerte in `raw_telemetry`, keine DLQ-Meldung für ihre ID.
+- Beim Stack-Neustart war das Backend beim ersten Simulator-Abruf noch nicht bereit; der Simulator lief mit den Seed-Turbinen weiter und holte den Abruf im nächsten Intervall nach.
+
+**Offen:**
+- Bins und Analyse für „Nord-1“ im Stack noch nicht angesehen (Live-Daten erst nach dem Backfill des Simulator-Neustarts).
+- Gemockte Playwright-Tests für `/turbines` fehlen noch (Vitest deckt Formular, Fehler und Erfolg ab).
+- Bekannt: Eine per API angelegte Turbine namens „T5“ würde später den Seed-Eintrag T5 (`SIM_TURBINE_COUNT=5`) blockieren (Name unique).
+
+### M10 – Weitere SCADA-Größen, Tabs „Messwerte“ und „Park-Vergleich“ – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §4, §5.1, §6, §7, §8 Seiten 6–7, §12):**
+- **Neue optionale Messgrößen:** Windrichtung (0…<360°), Rotordrehzahl (0…`VALIDATION_ROTOR_SPEED_MAX_RPM`) und Außentemperatur (`VALIDATION_AMBIENT_TEMP_MIN_C`…`MAX_C`). Sie werden in Nachricht, Validator, `raw_telemetry` und `telemetry_data` geführt (Migration `4b8e2f1c6a90`). Alte Nachrichten ohne diese Felder bleiben gültig. Die Windrichtung wird im Bin als Kreismittel aggregiert, die anderen Größen als arithmetisches Mittel.
+- **Simulator:** Windrichtung als OU-Prozess um `SIM_WIND_DIRECTION_MEAN_DEG`, mit kleiner Streuung je Turbine. Rotordrehzahl folgt dem Wind und ist 0 bei `STOPPED`. Außentemperatur mit Tagesgang. Eigener Zufallsstrom (`sim_seed + 3`): Wind, Leistung und Szenarien sind bitgleich zu vorher (Test).
+- **API:** `GET /api/v1/park/daily?from&to` liefert Tageswerte je Turbine und UTC-Tag: Bins, Betriebs-Bins, Verfügbarkeit, Energie, Soll- und Ist-Energie der gültigen Bins, Verlust und mittlere Abweichung. Default ist `PARK_DAILY_DEFAULT_DAYS`, maximal `PARK_DAILY_MAX_DAYS`, sonst 422. Die Logik ist rein in `app/analysis/park.py`.
+- **Dashboard:**
+  - `/measurements` („Messwerte“): Turbine und Zeitraum stehen in der URL. Sieben gestapelte Zeitreihen-Panels mit gemeinsamem Zoom und Fadenkreuz, eine Achse je Panel. Gefilterte Bins sind grau, die Abweichung hat eine Schwellenlinie. Dazu eine Windrose (12 Sektoren × 5 Windklassen, mit Tabelle) und eine Kennwert-Tabelle (Min/Mittel/Max).
+  - `/park` („Park-Vergleich“): KPIs, Ist- gegen Soll-Energie je Turbine, Verfügbarkeit, eine Heatmap der mittleren Abweichung je Turbine × Tag (divergierend ±20 %, mit Tabelle), tägliche Energie je Turbine und eine Vergleichstabelle.
+  - Paletten (kategorial, sequenziell, divergierend) sind je Theme mit dem Dataviz-Validator geprüft (`chartColors` in `theme.tsx`).
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 377 Tests, Simulator 47, Dashboard 59 Vitest.
+- Stack: Migration lief und alle Dienste sind healthy. `/park/daily` (8 Tage, 5 Turbinen) antwortet in ~1,5 s. Die Heatmap zeigt die Szenarien: T3 steigt von 1,6 % auf 15 %, T4 liegt ab dem 6./7. Tag bei 13–20 %, T1 und Nord-1 um 0 %.
+- Beide Tabs rendern ohne Konsolenfehler, auch in schmaler Ansicht.
+
+**Hinweis / offen:**
+- Bins, die vor M10 geschlossen wurden, bleiben ohne die neuen Felder: Der Simulator-Neustart liefert die Rohdaten zwar erneut, abgeschlossene Bins werden aber nicht neu aggregiert. Windrose und Rotordrehzahl füllen sich daher erst mit neuen Bins. Für eine volle 8-Tage-Historie: `bash scripts/smoke_test.sh --fresh` oder `docker compose down -v` (löscht auch per API angelegte Turbinen).
+- Gemockte Playwright-Tests für die beiden neuen Tabs fehlen noch (Vitest deckt Hilfsfunktionen und Views ab).
+
+### M11 – Anlagen-Cockpit je Turbine – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §4, §6, §7, §8 Seite 8, §12):**
+- **Neue Messgrößen:** `main_bearing_temp_c`, `gearbox_oil_temp_c` (optional; Prüfbereich wie Generatortemperatur). Sie laufen durch Validator, Rohdaten, Bins (Mittelwert) und Telemetrie-API. Migration `7c3a9e5d2b14`.
+- **Simulator:** je Seed-Turbine eine geplante Wartung (Tag 2 + Index, 8–12 Uhr UTC, `MAINTENANCE`) und zufällige Störungen (0,3 pro Tag, 30–120 min, `FAULT`), beide mit 0 kW. Hauptlager- und Getriebeöltemperatur folgen der Last träge. Szenario T1: das Getriebeöl erwärmt sich über 8 Tage um bis zu 12 °C, ohne Leistungsverlust. Eigene Zufallsströme (`seed + 4`, `+ 5`): Wind und Szenarien sind unverändert (Test).
+- **API:** `GET /api/v1/turbines/{id}/insights` (pure `app/analysis/insights.py`). Liefert:
+  - letzten Bin und Energie
+  - IEC-61400-26-Zeitkategorien und Verfügbarkeit
+  - Energieverluste je Ursache (Pareto)
+  - Tageswerte (Temperaturen Mittel/Max, Unterleistungs-Stunden)
+  - Heatmap Stunde × Tag
+  - Komponentenzustand: Diagnose des offenen Events → `critical`, Temperatur über der Warngrenze in den letzten 24 h → `warning`
+- **Neue Variablen:** `INSIGHTS_DEFAULT_DAYS`, `INSIGHTS_MAX_DAYS`, `TEMP_WARN_MAIN_BEARING_C` (60), `TEMP_WARN_GEARBOX_OIL_C` (70) sowie die `SIM_MAINTENANCE_*`, `SIM_FAULT*`, `SIM_*_TEMP_*` und `SIM_T1_GEARBOX_*`-Parameter.
+- **Dashboard:** Tab „Anlagen-Cockpit“ (`/cockpit`) mit Turbine und Zeitraum in der URL. Kacheln:
+  - Leistungs-Tacho mit Wind, Drehzahl, Status und Energie
+  - Temperatur-Balken mit Warngrenzen
+  - Gondel-Schema mit Komponentenzustand (Farbe + Symbol + Text)
+  - Unterleistung pro Tag
+  - Verlust-Pareto
+  - IEC-Ring mit Verfügbarkeit
+  - Temperaturverläufe mit Grenzlinien
+  - Unterleistungs-Heatmap
+  - Tabellen für die Werte
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 406 Tests, Simulator 52, Dashboard 65.
+- Stack: Migration lief, alle Dienste healthy. `/turbines/{id}/insights` antwortet mit 200 (8 Tage in ~4 s). Das Cockpit rendert alle Kacheln ohne Konsolenfehler.
+
+**Hinweis / offen:**
+- Bestehende Bins haben keine Komponenten-Temperaturen, und in der vorhandenen Historie gibt es keine Wartungen oder Störungen. Bei einem Neustart des Simulators wird die Vergangenheit nicht neu aggregiert. Eine volle Historie gibt es nur mit einem frischen Stack (`bash scripts/smoke_test.sh --fresh` bzw. `docker compose down -v`); das löscht auch per API angelegte Turbinen.
+- Beobachtung: Das offene Event von T4 (Pitch-Szenario) wird zurzeit mit „Verschmutzung“ (R4, Konfidenz 1,0) statt „Pitch-Fehlstellung“ diagnostiziert. Das Cockpit zeigt deshalb die Rotorblätter als Befund. Ursache noch nicht untersucht; möglicherweise eine Folge der 9-Stunden-Lücke durch den Docker-Ausfall.
+- `/insights` braucht für 8 Tage ~4 s. Falls das stört: Index oder Vorberechnung prüfen.
+
+### M12 – Interaktive Parkkarte mit Koordinaten – umgesetzt (Branch `feature/turbine-management`)
+
+**Umfang (SPEC §3, §6, §8 Seite 1, §12):**
+- **Datenmodell:** `turbine.latitude` / `turbine.longitude` (WGS84-Grad, optional, nur als Paar; CHECK-Constraints für Vollständigkeit und Wertebereich). Migration `2e6f8a1c4d37`.
+- **Seed:** T1–T4 bekommen **erfundene** Demo-Koordinaten auf Ackerflächen im Friedrichskoog (Dithmarschen) (Reihe, ca. 450 m Abstand). Weitere Seed-Turbinen setzen die Reihe nach Osten fort. Der Loader füllt nur fehlende Koordinaten; per API gesetzte Werte bleiben erhalten.
+- **API:** `POST /turbines` nimmt optional `latitude`/`longitude` an (beide oder keine). `GET /turbines` und `GET /turbines/{id}` liefern sie mit.
+- **Dashboard:**
+  - Die Übersicht zeigt statt des schematischen Lageplans eine Leaflet-Karte. Satellit (Esri World Imagery) ist voreingestellt, „Karte“ (OpenStreetMap) und die Ortsnamen-Ebene lassen sich umschalten.
+  - Zoom per Mausrad und Buttons; Maßstab.
+  - Marker zeigen Name, Ampelfarbe und Statustext. Ein Klick öffnet die Details, das Popup verlinkt Cockpit und Messwerte.
+  - „Alle Turbinen“ zoomt auf den ganzen Park.
+  - Unter der Karte bleibt die Turbinenliste (Tastatur, Screenreader). Turbinen ohne Koordinaten werden dort genannt.
+  - Das Formular „Turbine hinzufügen“ hat die optionalen Felder Breite und Länge.
+- Die Kacheln lädt der Browser direkt von Esri bzw. OSM; ohne Internet bleibt die Karte grau, die Liste funktioniert weiter.
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 425 Tests, Simulator 52, Dashboard 73.
+- Stack: Migration `2e6f8a1c4d37` lief, alle Dienste healthy, `GET /turbines` liefert die Koordinaten.
+- Im Browser:
+  - Satellitenbild lädt und Zoom funktioniert.
+  - Die Marker liegen auf Ackerflächen. Die erste Wahl lag im Watt der Meldorfer Bucht und wurde korrigiert.
+  - Klick auf einen Marker wählt die Turbine (URL, Details mit Koordinaten) und öffnet das Popup.
+  - Umschalten auf „Karte“ lädt die OSM-Kacheln.
+  - Nord-1 (ohne Koordinaten) steht unter der Karte.
+  - Keine Konsolenfehler.
+
+**Hinweis / offen:**
+- Der Seed füllt nur fehlende Koordinaten. Ein Stack mit den ersten Testwerten (Watt) behält sie; im laufenden Dev-Stack wurden sie per SQL auf die neuen Seed-Werte gesetzt.
+- Das Mausrad zoomt die Karte, sobald der Zeiger darüber steht. Beim Scrollen der Seite kann das stören; Alternative wäre Zoom erst nach Klick in die Karte.
+- Gemockte Playwright-Tests für Marker und Popup fehlen (die Vitest-Tests ersetzen die Karte durch einen Stub).
+
+### M12b – Position bearbeiten, Power Curve und Design-Überarbeitung – umgesetzt (Branch `feature/turbine-management`)
+
+**Anlass:** Nord-1 fehlte auf der Karte, weil sie vor M12 per API ohne Koordinaten angelegt wurde und sich die Position nachträglich nicht setzen ließ. Außerdem wirkten die Power Curve und das Gesamtbild unruhig.
+
+**Umfang:**
+- **API:** `PUT /api/v1/turbines/{id}/position` setzt oder entfernt die Kartenposition (beide Werte oder beide `null`; 404/422). Nord-1 steht jetzt östlich von T4 (54,0250° N, 8,8876° O).
+- **Turbinen-Seite:** Spalte „Position“ mit „Position setzen“ / „Ändern“; Inline-Editor mit Prüfung wie beim Anlegen und „Position entfernen“. Die Übersicht verlinkt bei Turbinen ohne Koordinaten dorthin.
+- **Power Curve:**
+  - Soll-Kennlinie in neutraler Farbe; gestrichelte Toleranzgrenze (−12 %) statt eines symmetrischen ±-Bands über der Nennleistung.
+  - Punkte unter der Toleranz rot, gefilterte als graue Ringe.
+  - Legende mit Anzahl je Gruppe; Kennzahlen-Panel (Anteil bewertet, Anteil unter Toleranz, mittlere Abweichung, Filtergründe als Balken).
+  - Achsen begrenzt auf Nennleistung + 10 % und mindestens 25 m/s.
+- **Design (alle Seiten):**
+  - Neue Farb-Tokens (Grafit-Flächen, Blau als Interaktions-Akzent). Grün, Gelb und Rot sind nur noch Status.
+  - Ruhigere Navigation (Akzentbalken statt grüner Pille), Kopfzeile mit Markenzeichen.
+  - Seitenköpfe mit Kurzbeschreibung, Kacheltitel ohne Großbuchstaben.
+  - Filterleisten als Karte, weiche Status-Badges, einheitliche Felder (36 px) mit eigenem Pfeil, ruhigere Tabellen.
+  - Status-Balken in der Übersicht.
+- **Diagramme:** Alle Werteachsen zeigen deutsche Zahlen („2.000“ statt „2,000“; `charts/locale.ts`, zentral im `Chart`-Wrapper) und nutzen die App-Schrift. Die Kategorie-Palette wurde gegen die neue Kachelfläche geprüft (dataviz-Validator, alle Checks grün). Das Grau „nicht bewertet“ im hellen Modus wurde für 3:1 Kontrast abgedunkelt.
+
+**Geprüft:**
+- `scripts/check.sh` grün: Backend 427 Tests, Simulator 52, Dashboard 75. Playwright (gemockt) 9 von 9 grün; ein Test fand das Filterfeld „Zeitraum“ doppelt, deshalb heißt die Kennzahlen-Kachel jetzt „Auswertung“.
+- Stack: Nord-1 über die neue Turbinen-Seite positioniert und auf der Karte sichtbar (auf einem Feld östlich von T4).
+- Im Browser in dunklem und hellem Design: Power Curve, Übersicht, Cockpit, Park-Vergleich, Messwerte, Pipeline und Turbinen. Keine Konsolenfehler.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

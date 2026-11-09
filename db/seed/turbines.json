@@ -1,5 +1,5 @@
 {
-  "_comment": "SIMULIERTE Demo-Turbinen. Feste UUIDs, damit Simulator und Tests sie kennen. Szenarien (siehe SPEC §7): T1 gesund, T2 Yaw-Error, T3 Verschmutzung, T4 Pitch-Fehlstellung.",
+  "_comment": "SIMULIERTE Demo-Turbinen. Feste UUIDs, damit Simulator und Tests sie kennen. Szenarien (siehe SPEC §7): T1 gesund, T2 Yaw-Error, T3 Verschmutzung, T4 Pitch-Fehlstellung. Koordinaten (WGS84) sind ERFUNDENE Demo-Positionen auf Ackerflächen im Friedrichskoog (Dithmarschen), keine realen Anlagen.",
   "turbines": [
     {
       "id": "00000000-0000-4000-8000-000000000001",
@@ -8,7 +8,9 @@
       "cut_in_speed_ms": 3.0,
       "cut_out_speed_ms": 25.0,
       "rated_power_kw": 2000.0,
-      "power_curve": "power_curve_2mw.csv"
+      "power_curve": "power_curve_2mw.csv",
+      "latitude": 54.025,
+      "longitude": 8.86
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -17,7 +19,9 @@
       "cut_in_speed_ms": 3.0,
       "cut_out_speed_ms": 25.0,
       "rated_power_kw": 2000.0,
-      "power_curve": "power_curve_2mw.csv"
+      "power_curve": "power_curve_2mw.csv",
+      "latitude": 54.0262,
+      "longitude": 8.8669
     },
     {
       "id": "00000000-0000-4000-8000-000000000003",
@@ -26,7 +30,9 @@
       "cut_in_speed_ms": 3.0,
       "cut_out_speed_ms": 25.0,
       "rated_power_kw": 2000.0,
-      "power_curve": "power_curve_2mw.csv"
+      "power_curve": "power_curve_2mw.csv",
+      "latitude": 54.025,
+      "longitude": 8.8738
     },
     {
       "id": "00000000-0000-4000-8000-000000000004",
@@ -35,7 +41,9 @@
       "cut_in_speed_ms": 3.0,
       "cut_out_speed_ms": 25.0,
       "rated_power_kw": 2000.0,
-      "power_curve": "power_curve_2mw.csv"
+      "power_curve": "power_curve_2mw.csv",
+      "latitude": 54.0262,
+      "longitude": 8.8807
     }
   ]
 }

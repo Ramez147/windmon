@@ -11,6 +11,9 @@ Fault scenarios (SPEC §7), demo assumptions:
 - T4: pitch offset from day 7, power x (1 - SIM_PITCH_LOSS_PCT_PER_DEG x offset)
   at all wind speeds (2.5 %/deg x 8 deg = 20 %)
 - storm on day 5 (base wind forced to SIM_STORM_WIND_MS), gusts on all turbines
+- M11: one planned maintenance per seed turbine, random faults on all turbines
+  (both 0 kW), main bearing / gearbox oil temperatures with thermal lag, T1 gearbox
+  oil slowly heating up (no power effect)
 
 All parameters are demo assumptions, configured via SIM_* settings.
 """
@@ -39,11 +42,21 @@ class _OrnsteinUhlenbeck:
         return self.value
 
 
+def _lag(current: float | None, target: float, alpha: float) -> float:
+    """First-order lag; starts at the target."""
+    return target if current is None else current + alpha * (target - current)
+
+
 @dataclass
 class _TurbineState:
     spec: TurbineSpec
     deviation: _OrnsteinUhlenbeck
     stopped_for_storm: bool = False
+    # Fault scenarios are tied to the seed position (T2-T4); API turbines stay healthy
+    scenarios: bool = True
+    fault_until: datetime | None = None
+    bearing_c: float | None = None
+    gear_oil_c: float | None = None
 
 
 @dataclass
@@ -54,6 +67,10 @@ class ParkModel:
     _park: _OrnsteinUhlenbeck = field(init=False)
     _states: list[_TurbineState] = field(init=False)
     _gust_rng: random.Random = field(init=False)
+    _extra_rng: random.Random = field(init=False)
+    _event_rng: random.Random = field(init=False)
+    _temp_rng: random.Random = field(init=False)
+    _direction: _OrnsteinUhlenbeck = field(init=False)
     _start: datetime | None = field(init=False, default=None)
     _gust_until: datetime | None = field(init=False, default=None)
     gust_starts: list[datetime] = field(init=False, default_factory=list)
@@ -63,12 +80,27 @@ class ParkModel:
         self.rng = random.Random(s.sim_seed)
         # own stream: gusts never shift the healthy wind/power random sequence
         self._gust_rng = random.Random(s.sim_seed + 2)
+        # own stream for the M10 quantities: wind, power and scenarios stay unchanged
+        self._extra_rng = random.Random(s.sim_seed + 3)
+        # own streams for M11 operating events and component temperatures
+        self._event_rng = random.Random(s.sim_seed + 4)
+        self._temp_rng = random.Random(s.sim_seed + 5)
         decay = math.exp(-s.sim_sample_interval_s / s.sim_wind_correlation_time_s)
         self._park = _OrnsteinUhlenbeck(std=s.sim_wind_std_ms, decay=decay)
+        self._direction = _OrnsteinUhlenbeck(std=s.sim_wind_direction_std_deg, decay=decay)
         self._states = [
             _TurbineState(t, _OrnsteinUhlenbeck(std=s.sim_wind_turbine_std_ms, decay=decay))
             for t in self.turbines
         ]
+
+    def add_turbine(self, spec: TurbineSpec) -> None:
+        """Adopt a turbine at runtime (SPEC §7, M9): healthy, samples from the next step on."""
+        if any(state.spec.id == spec.id for state in self._states):
+            return
+        s = self.settings
+        decay = math.exp(-s.sim_sample_interval_s / s.sim_wind_correlation_time_s)
+        deviation = _OrnsteinUhlenbeck(std=s.sim_wind_turbine_std_ms, decay=decay)
+        self._states.append(_TurbineState(spec, deviation, scenarios=False))
 
     def begin(self, start: datetime) -> None:
         """Simulation start = beginning of day 1 of the scenario calendar (SPEC §7)."""
@@ -116,7 +148,91 @@ class ParkModel:
         if self._in_storm(t):
             base = s.sim_storm_wind_ms
         gust = self._gust_active(t)
-        return [self._sample(i, state, t, base, gust) for i, state in enumerate(self._states)]
+        direction = s.sim_wind_direction_mean_deg + self._direction.step(self._extra_rng)
+        ambient = self._ambient(t)
+        samples = []
+        for i, state in enumerate(self._states):
+            sample = self._sample(i, state, t, base, gust)
+            outage = self._outage(i, state, t)
+            if outage is not None:
+                sample["status_flag"] = outage
+                sample["active_power_kw"] = 0.0
+            sample.update(self._extras(state, sample, direction, ambient))
+            sample.update(self._component_temps(i, state, sample, t, ambient))
+            samples.append(sample)
+        return samples
+
+    def _ambient(self, t: datetime) -> float:
+        s = self.settings
+        hour = t.hour + t.minute / 60 + t.second / 3600
+        phase = 2 * math.pi * (hour - s.sim_ambient_temp_peak_hour_utc) / 24
+        noise = s.sim_ambient_temp_noise_std_c * self._extra_rng.gauss()
+        return s.sim_ambient_temp_mean_c + s.sim_ambient_temp_diurnal_c * math.cos(phase) + noise
+
+    def _outage(self, index: int, state: _TurbineState, t: datetime) -> str | None:
+        """MAINTENANCE (planned, seed turbines) or FAULT (random) status, else None (M11)."""
+        s = self.settings
+        # draw every step for every turbine so the stream does not depend on the outcome
+        draw = self._event_rng.random()
+        minutes = self._event_rng.uniform(s.sim_fault_min_min, s.sim_fault_max_min)
+        if state.fault_until is None or t >= state.fault_until:
+            state.fault_until = None
+            if draw < s.sim_faults_per_day * s.sim_sample_interval_s / 86400:
+                state.fault_until = t + timedelta(minutes=minutes)
+                logger.info(
+                    "fault on %s at %s for %.0f min", state.spec.name, t.isoformat(), minutes
+                )
+        if state.scenarios and s.sim_maintenance_duration_h > 0:
+            begin = self._day_start(s.sim_maintenance_first_day + index) + timedelta(
+                hours=s.sim_maintenance_start_hour_utc
+            )
+            if begin <= t < begin + timedelta(hours=s.sim_maintenance_duration_h):
+                return "MAINTENANCE"
+        return "FAULT" if state.fault_until is not None else None
+
+    def _component_temps(
+        self, index: int, state: _TurbineState, sample: dict[str, Any], t: datetime, ambient: float
+    ) -> dict[str, float]:
+        """Main bearing and gearbox oil: first-order lag towards ambient + rise x load (M11)."""
+        s, rng = self.settings, self._temp_rng
+        load = sample["active_power_kw"] / state.spec.rated_power_kw
+        bearing = ambient + s.sim_bearing_temp_rise_c + s.sim_bearing_temp_load_rise_c * load
+        gear = ambient + s.sim_gearbox_oil_temp_rise_c + s.sim_gearbox_oil_temp_load_rise_c * load
+        if index == 0 and state.scenarios:
+            elapsed = (t - self._day_start(1)) / timedelta(days=1)
+            gear += s.sim_t1_gearbox_oil_extra_c * min(
+                1.0, max(0.0, elapsed) / s.sim_t1_gearbox_ramp_days
+            )
+        alpha = 1 - math.exp(-s.sim_sample_interval_s / (s.sim_component_temp_tau_min * 60))
+        state.bearing_c = _lag(state.bearing_c, bearing, alpha)
+        state.gear_oil_c = _lag(state.gear_oil_c, gear, alpha)
+        noise = s.sim_component_temp_noise_std_c
+        return {
+            "main_bearing_temp_c": round(state.bearing_c + noise * rng.gauss(), 2),
+            "gearbox_oil_temp_c": round(state.gear_oil_c + noise * rng.gauss(), 2),
+        }
+
+    def _extras(
+        self, state: _TurbineState, sample: dict[str, Any], direction: float, ambient: float
+    ) -> dict[str, float]:
+        """Wind direction, rotor speed, ambient temperature (SPEC §7, M10, demo model)."""
+        s, spec, rng = self.settings, state.spec, self._extra_rng
+        turbine_direction = direction + s.sim_wind_direction_turbine_std_deg * rng.gauss()
+        wind = sample["wind_speed_ms"]
+        if sample["status_flag"] != "OPERATING":
+            rpm = 0.0
+        else:
+            if wind < spec.cut_in_speed_ms:  # idling below cut-in
+                rpm = s.sim_rotor_min_rpm * wind / spec.cut_in_speed_ms
+            else:
+                rpm = s.sim_rotor_rated_rpm * wind / spec.curve.rated_wind_ms
+                rpm = min(max(rpm, s.sim_rotor_min_rpm), s.sim_rotor_rated_rpm)
+            rpm = max(0.0, rpm + s.sim_rotor_noise_std_rpm * rng.gauss())
+        return {
+            "wind_direction_deg": round(turbine_direction % 360, 1) % 360,
+            "rotor_speed_rpm": round(rpm, 2),
+            "ambient_temp_c": round(ambient, 2),
+        }
 
     def _sample(
         self, index: int, state: _TurbineState, t: datetime, base_wind: float, gust: bool
@@ -130,6 +246,8 @@ class ParkModel:
             state.stopped_for_storm = False
 
         # Scenarios (SPEC §7): T2 = index 1 yaw, T3 = index 2 soiling, T4 = index 3 pitch
+        if not state.scenarios:
+            index = -1
         yaw = s.sim_yaw_noise_std_deg * rng.gauss()
         if index == 1 and t >= self._day_start(s.sim_t2_yaw_start_day):
             yaw += s.sim_t2_yaw_error_deg

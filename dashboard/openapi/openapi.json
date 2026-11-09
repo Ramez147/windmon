@@ -85,6 +85,135 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Create Turbine",
+        "description": "Turbine mit Soll-Kennlinie anlegen (M9). Gleiche Regeln wie der Seed.",
+        "operationId": "create_turbine_api_v1_turbines_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurbineCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Name schon vergeben"
+          },
+          "422": {
+            "description": "Ungültige Stammdaten oder Kennlinie"
+          }
+        }
+      }
+    },
+    "/api/v1/turbines/{turbine_id}": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Turbine Detail",
+        "operationId": "turbine_detail_api_v1_turbines__turbine_id__get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/turbines/{turbine_id}/position": {
+      "put": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Set Turbine Position",
+        "description": "Kartenposition setzen oder entfernen (M12). Beide Werte oder beide null.",
+        "operationId": "set_turbine_position_api_v1_turbines__turbine_id__position_put",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurbinePosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Turbine unbekannt"
+          },
+          "422": {
+            "description": "Ungültige Position"
+          }
+        }
       }
     },
     "/api/v1/turbines/{turbine_id}/telemetry": {
@@ -452,27 +581,265 @@
           }
         }
       }
+    },
+    "/api/v1/park/daily": {
+      "get": {
+        "tags": [
+          "park"
+        ],
+        "summary": "Park Daily",
+        "description": "Je Turbine und UTC-Tag: Energie, Soll-Energie, Verlust, Verfügbarkeit, Abweichung.",
+        "operationId": "park_daily_api_v1_park_daily_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inklusive, ISO-8601",
+              "title": "From"
+            },
+            "description": "Inklusive, ISO-8601"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exklusive, ISO-8601",
+              "title": "To"
+            },
+            "description": "Exklusive, ISO-8601"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParkDaily"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/turbines/{turbine_id}/insights": {
+      "get": {
+        "tags": [
+          "turbines"
+        ],
+        "summary": "Turbine Insights View",
+        "description": "Tacho, IEC-Zeitanteile, Verluste, Tageswerte, Heatmap und Komponentenzustand.",
+        "operationId": "turbine_insights_view_api_v1_turbines__turbine_id__insights_get",
+        "parameters": [
+          {
+            "name": "turbine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turbine Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inklusive, ISO-8601",
+              "title": "From"
+            },
+            "description": "Inklusive, ISO-8601"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exklusive, ISO-8601",
+              "title": "To"
+            },
+            "description": "Exklusive, ISO-8601"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurbineInsights"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ComponentStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "critical",
+          "unknown"
+        ],
+        "title": "ComponentStatus"
+      },
       "CurvePoint": {
         "properties": {
           "wind_speed_ms": {
             "type": "number",
+            "minimum": 0.0,
             "title": "Wind Speed Ms"
           },
           "power_kw": {
             "type": "number",
+            "minimum": 0.0,
             "title": "Power Kw"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "wind_speed_ms",
           "power_kw"
         ],
         "title": "CurvePoint"
+      },
+      "DailyStats": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "bins": {
+            "type": "integer",
+            "title": "Bins"
+          },
+          "operating_bins": {
+            "type": "integer",
+            "title": "Operating Bins"
+          },
+          "valid_bins": {
+            "type": "integer",
+            "title": "Valid Bins"
+          },
+          "availability_pct": {
+            "type": "number",
+            "title": "Availability Pct",
+            "description": "Anteil Bins mit status_flag OPERATING"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh",
+            "description": "Erzeugte Energie über alle Bins"
+          },
+          "expected_kwh": {
+            "type": "number",
+            "title": "Expected Kwh",
+            "description": "Soll-Energie über die gültigen Bins"
+          },
+          "actual_valid_kwh": {
+            "type": "number",
+            "title": "Actual Valid Kwh",
+            "description": "Ist-Energie über die gültigen Bins"
+          },
+          "lost_kwh": {
+            "type": "number",
+            "title": "Lost Kwh",
+            "description": "expected_kwh - actual_valid_kwh"
+          },
+          "mean_deviation_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Deviation Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "bins",
+          "operating_bins",
+          "valid_bins",
+          "availability_pct",
+          "energy_kwh",
+          "expected_kwh",
+          "actual_valid_kwh",
+          "lost_kwh",
+          "mean_deviation_pct"
+        ],
+        "title": "DailyStats"
       },
       "Diagnosis": {
         "properties": {
@@ -672,6 +1039,327 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "InsightCategory": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TimeCategory"
+          },
+          "hours": {
+            "type": "number",
+            "title": "Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "hours"
+        ],
+        "title": "InsightCategory"
+      },
+      "InsightComponent": {
+        "properties": {
+          "component": {
+            "type": "string",
+            "title": "Component",
+            "description": "blades | pitch | yaw | main_bearing | gearbox | generator"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "component",
+          "status",
+          "reason"
+        ],
+        "title": "InsightComponent"
+      },
+      "InsightDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh"
+          },
+          "underperformance_h": {
+            "type": "number",
+            "title": "Underperformance H"
+          },
+          "generator_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Mean C"
+          },
+          "generator_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Max C"
+          },
+          "main_bearing_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Mean C"
+          },
+          "main_bearing_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Max C"
+          },
+          "gearbox_oil_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Mean C"
+          },
+          "gearbox_oil_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Max C"
+          },
+          "ambient_mean_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambient Mean C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "energy_kwh",
+          "underperformance_h",
+          "generator_mean_c",
+          "generator_max_c",
+          "main_bearing_mean_c",
+          "main_bearing_max_c",
+          "gearbox_oil_mean_c",
+          "gearbox_oil_max_c",
+          "ambient_mean_c"
+        ],
+        "title": "InsightDay"
+      },
+      "InsightHeatCell": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Pct"
+          },
+          "assessable_bins": {
+            "type": "integer",
+            "title": "Assessable Bins"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "hour",
+          "share_pct",
+          "assessable_bins"
+        ],
+        "title": "InsightHeatCell"
+      },
+      "InsightLatest": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "wind_speed_ms": {
+            "type": "number",
+            "title": "Wind Speed Ms"
+          },
+          "active_power_kw": {
+            "type": "number",
+            "title": "Active Power Kw"
+          },
+          "status_flag": {
+            "$ref": "#/components/schemas/StatusFlag"
+          },
+          "rotor_speed_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotor Speed Rpm"
+          },
+          "generator_temp_c": {
+            "type": "number",
+            "title": "Generator Temp C"
+          },
+          "main_bearing_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Temp C"
+          },
+          "gearbox_oil_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Temp C"
+          },
+          "ambient_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambient Temp C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timestamp",
+          "wind_speed_ms",
+          "active_power_kw",
+          "status_flag",
+          "rotor_speed_rpm",
+          "generator_temp_c",
+          "main_bearing_temp_c",
+          "gearbox_oil_temp_c",
+          "ambient_temp_c"
+        ],
+        "title": "InsightLatest"
+      },
+      "InsightLimits": {
+        "properties": {
+          "deviation_threshold_pct": {
+            "type": "number",
+            "title": "Deviation Threshold Pct"
+          },
+          "generator_warn_c": {
+            "type": "number",
+            "title": "Generator Warn C"
+          },
+          "main_bearing_warn_c": {
+            "type": "number",
+            "title": "Main Bearing Warn C"
+          },
+          "gearbox_oil_warn_c": {
+            "type": "number",
+            "title": "Gearbox Oil Warn C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deviation_threshold_pct",
+          "generator_warn_c",
+          "main_bearing_warn_c",
+          "gearbox_oil_warn_c"
+        ],
+        "title": "InsightLimits"
+      },
+      "InsightLoss": {
+        "properties": {
+          "cause": {
+            "$ref": "#/components/schemas/LossCause"
+          },
+          "kwh": {
+            "type": "number",
+            "title": "Kwh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cause",
+          "kwh"
+        ],
+        "title": "InsightLoss"
+      },
+      "LossCause": {
+        "type": "string",
+        "enum": [
+          "forced_outage",
+          "planned_maintenance",
+          "curtailment",
+          "other_stop",
+          "underperformance"
+        ],
+        "title": "LossCause"
+      },
       "Page_EventSummary_": {
         "properties": {
           "items": {
@@ -733,6 +1421,34 @@
           "offset"
         ],
         "title": "Page[TelemetryBin]"
+      },
+      "ParkDaily": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "turbines": {
+            "items": {
+              "$ref": "#/components/schemas/TurbineDaily"
+            },
+            "type": "array",
+            "title": "Turbines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "turbines"
+        ],
+        "title": "ParkDaily"
       },
       "PipelineStatus": {
         "properties": {
@@ -976,6 +1692,62 @@
               }
             ],
             "title": "Deviation Pct"
+          },
+          "wind_direction_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Direction Deg",
+            "description": "Kreismittel, aus der der Wind kommt (0 = Nord), M10"
+          },
+          "rotor_speed_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotor Speed Rpm"
+          },
+          "ambient_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambient Temp C"
+          },
+          "main_bearing_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Bearing Temp C"
+          },
+          "gearbox_oil_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox Oil Temp C"
           }
         },
         "type": "object",
@@ -994,6 +1766,19 @@
         ],
         "title": "TelemetryBin"
       },
+      "TimeCategory": {
+        "type": "string",
+        "enum": [
+          "full_performance",
+          "partial_performance",
+          "out_of_environmental_spec",
+          "curtailment",
+          "planned_maintenance",
+          "forced_outage",
+          "other_stop"
+        ],
+        "title": "TimeCategory"
+      },
       "TrafficLight": {
         "type": "string",
         "enum": [
@@ -1003,6 +1788,316 @@
           "grey"
         ],
         "title": "TrafficLight"
+      },
+      "TurbineCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "examples": [
+              "T5"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Location",
+            "examples": [
+              "Windpark Nord, Standort 5"
+            ]
+          },
+          "cut_in_speed_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Cut In Speed Ms",
+            "examples": [
+              3.0
+            ]
+          },
+          "cut_out_speed_ms": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Cut Out Speed Ms",
+            "examples": [
+              25.0
+            ]
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Rated Power Kw",
+            "examples": [
+              2000.0
+            ]
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS84, nur mit longitude",
+            "examples": [
+              54.06
+            ]
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "WGS84, nur mit latitude",
+            "examples": [
+              8.98
+            ]
+          },
+          "power_curve": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "type": "array",
+            "title": "Power Curve",
+            "description": "Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "location",
+          "cut_in_speed_ms",
+          "cut_out_speed_ms",
+          "rated_power_kw",
+          "power_curve"
+        ],
+        "title": "TurbineCreate"
+      },
+      "TurbineDaily": {
+        "properties": {
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyStats"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turbine_id",
+          "name",
+          "rated_power_kw",
+          "days"
+        ],
+        "title": "TurbineDaily"
+      },
+      "TurbineDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "cut_in_speed_ms": {
+            "type": "number",
+            "title": "Cut In Speed Ms"
+          },
+          "cut_out_speed_ms": {
+            "type": "number",
+            "title": "Cut Out Speed Ms"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "power_curve": {
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "type": "array",
+            "title": "Power Curve"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "location",
+          "cut_in_speed_ms",
+          "cut_out_speed_ms",
+          "rated_power_kw",
+          "latitude",
+          "longitude",
+          "power_curve"
+        ],
+        "title": "TurbineDetail"
+      },
+      "TurbineInsights": {
+        "properties": {
+          "turbine_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turbine Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rated_power_kw": {
+            "type": "number",
+            "title": "Rated Power Kw"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InsightLatest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh"
+          },
+          "availability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Availability Pct"
+          },
+          "time_categories": {
+            "items": {
+              "$ref": "#/components/schemas/InsightCategory"
+            },
+            "type": "array",
+            "title": "Time Categories"
+          },
+          "losses": {
+            "items": {
+              "$ref": "#/components/schemas/InsightLoss"
+            },
+            "type": "array",
+            "title": "Losses"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/InsightDay"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "heatmap": {
+            "items": {
+              "$ref": "#/components/schemas/InsightHeatCell"
+            },
+            "type": "array",
+            "title": "Heatmap"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/InsightComponent"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/InsightLimits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turbine_id",
+          "name",
+          "rated_power_kw",
+          "start",
+          "end",
+          "latest",
+          "energy_kwh",
+          "availability_pct",
+          "time_categories",
+          "losses",
+          "daily",
+          "heatmap",
+          "components",
+          "limits"
+        ],
+        "title": "TurbineInsights"
       },
       "TurbineList": {
         "properties": {
@@ -1044,6 +2139,29 @@
           "rated_power_kw": {
             "type": "number",
             "title": "Rated Power Kw"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS84 (M12), null = keine Position"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
           },
           "traffic_light": {
             "$ref": "#/components/schemas/TrafficLight"
@@ -1114,6 +2232,8 @@
           "name",
           "location",
           "rated_power_kw",
+          "latitude",
+          "longitude",
           "traffic_light",
           "latest_sample_at",
           "latest_received_at",
@@ -1167,6 +2287,46 @@
           "latest_received_at"
         ],
         "title": "TurbinePipeline"
+      },
+      "TurbinePosition": {
+        "properties": {
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS84; null (mit longitude) entfernt"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "WGS84; null (mit latitude) entfernt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "TurbinePosition",
+        "description": "`PUT /turbines/{id}/position` (M12): both values, or both null to remove the position."
       },
       "ValidationError": {
         "properties": {

@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -99,6 +100,16 @@ class Settings(BaseSettings):
     backfill_lag_s: float = 300.0
     backfill_recent_s: float = 120.0
     rabbitmq_management_timeout_s: float = 2.0
+    # GET /park/daily (M10): default and maximum range in days
+    park_daily_default_days: int = Field(default=8, ge=1)
+    park_daily_max_days: int = Field(default=31, ge=1)
+    # GET /turbines/{id}/insights (M11): default and maximum range in days
+    insights_default_days: int = Field(default=8, ge=1)
+    insights_max_days: int = Field(default=31, ge=1)
+    # Component temperature warning limits for the cockpit (M11, demo assumptions);
+    # the generator uses diag_gen_temp_max_c
+    temp_warn_main_bearing_c: float = 60.0
+    temp_warn_gearbox_oil_c: float = 70.0
 
     # Celery
     celery_worker_concurrency: int = 2
@@ -114,6 +125,10 @@ class Settings(BaseSettings):
     validation_generator_temp_max_c: float = 200.0
     validation_yaw_error_min_deg: float = -180.0
     validation_yaw_error_max_deg: float = 180.0
+    # Optional SCADA quantities (M10); wind direction is 0 <= x < 360 by definition
+    validation_rotor_speed_max_rpm: float = 30.0
+    validation_ambient_temp_min_c: float = -40.0
+    validation_ambient_temp_max_c: float = 50.0
     validation_max_future_s: float = 300.0
 
     @property

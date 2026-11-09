@@ -48,6 +48,47 @@ export interface paths {
         /** List Turbines */
         get: operations["list_turbines_api_v1_turbines_get"];
         put?: never;
+        /**
+         * Create Turbine
+         * @description Turbine mit Soll-Kennlinie anlegen (M9). Gleiche Regeln wie der Seed.
+         */
+        post: operations["create_turbine_api_v1_turbines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turbines/{turbine_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Turbine Detail */
+        get: operations["turbine_detail_api_v1_turbines__turbine_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turbines/{turbine_id}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Turbine Position
+         * @description Kartenposition setzen oder entfernen (M12). Beide Werte oder beide null.
+         */
+        put: operations["set_turbine_position_api_v1_turbines__turbine_id__position_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -143,16 +184,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/park/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Park Daily
+         * @description Je Turbine und UTC-Tag: Energie, Soll-Energie, Verlust, Verfügbarkeit, Abweichung.
+         */
+        get: operations["park_daily_api_v1_park_daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turbines/{turbine_id}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Turbine Insights View
+         * @description Tacho, IEC-Zeitanteile, Verluste, Tageswerte, Heatmap und Komponentenzustand.
+         */
+        get: operations["turbine_insights_view_api_v1_turbines__turbine_id__insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ComponentStatus
+         * @enum {string}
+         */
+        ComponentStatus: "ok" | "warning" | "critical" | "unknown";
         /** CurvePoint */
         CurvePoint: {
             /** Wind Speed Ms */
             wind_speed_ms: number;
             /** Power Kw */
             power_kw: number;
+        };
+        /** DailyStats */
+        DailyStats: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Bins */
+            bins: number;
+            /** Operating Bins */
+            operating_bins: number;
+            /** Valid Bins */
+            valid_bins: number;
+            /**
+             * Availability Pct
+             * @description Anteil Bins mit status_flag OPERATING
+             */
+            availability_pct: number;
+            /**
+             * Energy Kwh
+             * @description Erzeugte Energie über alle Bins
+             */
+            energy_kwh: number;
+            /**
+             * Expected Kwh
+             * @description Soll-Energie über die gültigen Bins
+             */
+            expected_kwh: number;
+            /**
+             * Actual Valid Kwh
+             * @description Ist-Energie über die gültigen Bins
+             */
+            actual_valid_kwh: number;
+            /**
+             * Lost Kwh
+             * @description expected_kwh - actual_valid_kwh
+             */
+            lost_kwh: number;
+            /** Mean Deviation Pct */
+            mean_deviation_pct: number | null;
         };
         /** Diagnosis */
         Diagnosis: {
@@ -256,6 +383,108 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** InsightCategory */
+        InsightCategory: {
+            category: components["schemas"]["TimeCategory"];
+            /** Hours */
+            hours: number;
+        };
+        /** InsightComponent */
+        InsightComponent: {
+            /**
+             * Component
+             * @description blades | pitch | yaw | main_bearing | gearbox | generator
+             */
+            component: string;
+            status: components["schemas"]["ComponentStatus"];
+            /** Reason */
+            reason: string;
+        };
+        /** InsightDay */
+        InsightDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Energy Kwh */
+            energy_kwh: number;
+            /** Underperformance H */
+            underperformance_h: number;
+            /** Generator Mean C */
+            generator_mean_c: number | null;
+            /** Generator Max C */
+            generator_max_c: number | null;
+            /** Main Bearing Mean C */
+            main_bearing_mean_c: number | null;
+            /** Main Bearing Max C */
+            main_bearing_max_c: number | null;
+            /** Gearbox Oil Mean C */
+            gearbox_oil_mean_c: number | null;
+            /** Gearbox Oil Max C */
+            gearbox_oil_max_c: number | null;
+            /** Ambient Mean C */
+            ambient_mean_c: number | null;
+        };
+        /** InsightHeatCell */
+        InsightHeatCell: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Hour */
+            hour: number;
+            /** Share Pct */
+            share_pct: number | null;
+            /** Assessable Bins */
+            assessable_bins: number;
+        };
+        /** InsightLatest */
+        InsightLatest: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Wind Speed Ms */
+            wind_speed_ms: number;
+            /** Active Power Kw */
+            active_power_kw: number;
+            status_flag: components["schemas"]["StatusFlag"];
+            /** Rotor Speed Rpm */
+            rotor_speed_rpm: number | null;
+            /** Generator Temp C */
+            generator_temp_c: number;
+            /** Main Bearing Temp C */
+            main_bearing_temp_c: number | null;
+            /** Gearbox Oil Temp C */
+            gearbox_oil_temp_c: number | null;
+            /** Ambient Temp C */
+            ambient_temp_c: number | null;
+        };
+        /** InsightLimits */
+        InsightLimits: {
+            /** Deviation Threshold Pct */
+            deviation_threshold_pct: number;
+            /** Generator Warn C */
+            generator_warn_c: number;
+            /** Main Bearing Warn C */
+            main_bearing_warn_c: number;
+            /** Gearbox Oil Warn C */
+            gearbox_oil_warn_c: number;
+        };
+        /** InsightLoss */
+        InsightLoss: {
+            cause: components["schemas"]["LossCause"];
+            /** Kwh */
+            kwh: number;
+        };
+        /**
+         * LossCause
+         * @enum {string}
+         */
+        LossCause: "forced_outage" | "planned_maintenance" | "curtailment" | "other_stop" | "underperformance";
         /** Page[EventSummary] */
         Page_EventSummary_: {
             /** Items */
@@ -277,6 +506,21 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** ParkDaily */
+        ParkDaily: {
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Turbines */
+            turbines: components["schemas"]["TurbineDaily"][];
         };
         /** PipelineStatus */
         PipelineStatus: {
@@ -369,12 +613,151 @@ export interface components {
             filter_reason: components["schemas"]["FilterReason"] | null;
             /** Deviation Pct */
             deviation_pct: number | null;
+            /**
+             * Wind Direction Deg
+             * @description Kreismittel, aus der der Wind kommt (0 = Nord), M10
+             */
+            wind_direction_deg?: number | null;
+            /** Rotor Speed Rpm */
+            rotor_speed_rpm?: number | null;
+            /** Ambient Temp C */
+            ambient_temp_c?: number | null;
+            /** Main Bearing Temp C */
+            main_bearing_temp_c?: number | null;
+            /** Gearbox Oil Temp C */
+            gearbox_oil_temp_c?: number | null;
         };
+        /**
+         * TimeCategory
+         * @enum {string}
+         */
+        TimeCategory: "full_performance" | "partial_performance" | "out_of_environmental_spec" | "curtailment" | "planned_maintenance" | "forced_outage" | "other_stop";
         /**
          * TrafficLight
          * @enum {string}
          */
         TrafficLight: "green" | "yellow" | "red" | "grey";
+        /** TurbineCreate */
+        TurbineCreate: {
+            /**
+             * Name
+             * @example T5
+             */
+            name: string;
+            /**
+             * Location
+             * @example Windpark Nord, Standort 5
+             */
+            location: string;
+            /**
+             * Cut In Speed Ms
+             * @example 3
+             */
+            cut_in_speed_ms: number;
+            /**
+             * Cut Out Speed Ms
+             * @example 25
+             */
+            cut_out_speed_ms: number;
+            /**
+             * Rated Power Kw
+             * @example 2000
+             */
+            rated_power_kw: number;
+            /**
+             * Latitude
+             * @description WGS84, nur mit longitude
+             * @example 54.06
+             */
+            latitude?: number | null;
+            /**
+             * Longitude
+             * @description WGS84, nur mit latitude
+             * @example 8.98
+             */
+            longitude?: number | null;
+            /**
+             * Power Curve
+             * @description Soll-Kennlinie, Windgeschwindigkeit streng steigend, endet bei der Nennleistung
+             */
+            power_curve: components["schemas"]["CurvePoint"][];
+        };
+        /** TurbineDaily */
+        TurbineDaily: {
+            /**
+             * Turbine Id
+             * Format: uuid
+             */
+            turbine_id: string;
+            /** Name */
+            name: string;
+            /** Rated Power Kw */
+            rated_power_kw: number;
+            /** Days */
+            days: components["schemas"]["DailyStats"][];
+        };
+        /** TurbineDetail */
+        TurbineDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Location */
+            location: string;
+            /** Cut In Speed Ms */
+            cut_in_speed_ms: number;
+            /** Cut Out Speed Ms */
+            cut_out_speed_ms: number;
+            /** Rated Power Kw */
+            rated_power_kw: number;
+            /** Latitude */
+            latitude: number | null;
+            /** Longitude */
+            longitude: number | null;
+            /** Power Curve */
+            power_curve: components["schemas"]["CurvePoint"][];
+        };
+        /** TurbineInsights */
+        TurbineInsights: {
+            /**
+             * Turbine Id
+             * Format: uuid
+             */
+            turbine_id: string;
+            /** Name */
+            name: string;
+            /** Rated Power Kw */
+            rated_power_kw: number;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            latest: components["schemas"]["InsightLatest"] | null;
+            /** Energy Kwh */
+            energy_kwh: number;
+            /** Availability Pct */
+            availability_pct: number | null;
+            /** Time Categories */
+            time_categories: components["schemas"]["InsightCategory"][];
+            /** Losses */
+            losses: components["schemas"]["InsightLoss"][];
+            /** Daily */
+            daily: components["schemas"]["InsightDay"][];
+            /** Heatmap */
+            heatmap: components["schemas"]["InsightHeatCell"][];
+            /** Components */
+            components: components["schemas"]["InsightComponent"][];
+            limits: components["schemas"]["InsightLimits"];
+        };
         /** TurbineList */
         TurbineList: {
             /** Items */
@@ -398,6 +781,13 @@ export interface components {
             location: string;
             /** Rated Power Kw */
             rated_power_kw: number;
+            /**
+             * Latitude
+             * @description WGS84 (M12), null = keine Position
+             */
+            latitude: number | null;
+            /** Longitude */
+            longitude: number | null;
             traffic_light: components["schemas"]["TrafficLight"];
             /**
              * Latest Sample At
@@ -428,6 +818,22 @@ export interface components {
             latest_bin_at: string | null;
             /** Latest Received At */
             latest_received_at: string | null;
+        };
+        /**
+         * TurbinePosition
+         * @description `PUT /turbines/{id}/position` (M12): both values, or both null to remove the position.
+         */
+        TurbinePosition: {
+            /**
+             * Latitude
+             * @description WGS84; null (mit longitude) entfernt
+             */
+            latitude: number | null;
+            /**
+             * Longitude
+             * @description WGS84; null (mit latitude) entfernt
+             */
+            longitude: number | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -529,6 +935,115 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TurbineList"];
                 };
+            };
+        };
+    };
+    create_turbine_api_v1_turbines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurbineCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineDetail"];
+                };
+            };
+            /** @description Name schon vergeben */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ungültige Stammdaten oder Kennlinie */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    turbine_detail_api_v1_turbines__turbine_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turbine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_turbine_position_api_v1_turbines__turbine_id__position_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turbine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurbinePosition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineDetail"];
+                };
+            };
+            /** @description Turbine unbekannt */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ungültige Position */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -690,6 +1205,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineStatus"];
+                };
+            };
+        };
+    };
+    park_daily_api_v1_park_daily_get: {
+        parameters: {
+            query?: {
+                /** @description Inklusive, ISO-8601 */
+                from?: string | null;
+                /** @description Exklusive, ISO-8601 */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkDaily"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    turbine_insights_view_api_v1_turbines__turbine_id__insights_get: {
+        parameters: {
+            query?: {
+                /** @description Inklusive, ISO-8601 */
+                from?: string | null;
+                /** @description Exklusive, ISO-8601 */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                turbine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurbineInsights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

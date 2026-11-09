@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Gauge, LineChart, Moon, Siren, Sun, Wind } from "lucide-react";
+import { Activity, BarChart3, Fan, Gauge, LineChart, ListPlus, Moon, Siren, Sun, Waves, Wind } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -13,8 +13,12 @@ import { useTheme } from "@/lib/theme";
 const NAV = [
   { href: "/", label: "Übersicht", icon: Gauge },
   { href: "/power-curve", label: "Power Curve", icon: LineChart },
+  { href: "/cockpit", label: "Anlagen-Cockpit", icon: Fan },
+  { href: "/measurements", label: "Messwerte", icon: Waves },
+  { href: "/park", label: "Park-Vergleich", icon: BarChart3 },
   { href: "/events", label: "Events & Diagnose", icon: Siren },
   { href: "/pipeline", label: "Pipeline", icon: Activity },
+  { href: "/turbines", label: "Turbinen", icon: ListPlus },
 ];
 
 function subscribeClock(onTick: () => void) {
@@ -53,7 +57,7 @@ function DataFreshness() {
   const { data } = useTurbines();
   return (
     <span>
-      Datenstand: <TimeStamp value={data ? latestSample(data.items) : null} />
+      <span className="muted">Datenstand</span> <TimeStamp value={data ? latestSample(data.items) : null} />
     </span>
   );
 }
@@ -74,7 +78,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="shell">
       <header className="topbar">
         <Link href="/" className="brand" aria-label="WindMon, zur Übersicht">
-          <Wind size={22} aria-hidden="true" /> WindMon
+          <span className="brand-mark" aria-hidden="true"><Wind size={17} /></span>
+          WindMon
+          <span className="brand-sub">Demo-Windpark · simulierte SCADA-Daten</span>
         </Link>
         <div className="topbar-right">
           <DataFreshness />
@@ -85,12 +91,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <nav className="sidenav" aria-label="Hauptnavigation">
         <ul>
+          <li className="sidenav-label" aria-hidden="true">Monitoring</li>
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
             return (
               <li key={href}>
                 <Link href={href} aria-current={active ? "page" : undefined}>
-                  <Icon size={17} aria-hidden="true" /> {label}
+                  <Icon size={16} aria-hidden="true" /> {label}
                 </Link>
               </li>
             );

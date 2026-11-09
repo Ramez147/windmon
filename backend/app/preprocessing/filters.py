@@ -35,6 +35,12 @@ class RawSample:
     generator_temp_c: float
     yaw_error_deg: float
     status_flag: StatusFlag
+    # Optional SCADA quantities (M10), display only
+    wind_direction_deg: float | None = None
+    rotor_speed_rpm: float | None = None
+    ambient_temp_c: float | None = None
+    main_bearing_temp_c: float | None = None
+    gearbox_oil_temp_c: float | None = None
 
 
 def filter_reason(sample: RawSample, limits: TurbineLimits) -> FilterReason | None:

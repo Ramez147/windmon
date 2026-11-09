@@ -108,7 +108,11 @@ windmon/
 Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüssel UUID. Aufzählungen (`status_flag`, `filter_reason`, `severity`, `status`) als `VARCHAR` mit `CHECK`-Constraint.
 
 ### Turbine
-`id`, `name` (unique), `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), `rated_power_kw` (Float).
+`id`, `name` (unique), `location`, `cut_in_speed_ms` (Float, Default 3.0), `cut_out_speed_ms` (Float, Default 25.0), `rated_power_kw` (Float), `latitude`, `longitude` (Float, nullable, WGS84 in Grad, M12; nur beide oder keine; Breite −90 … 90, Länge −180 … 180).
+
+**Koordinaten (M12):** Die Seed-Turbinen T1–T4 stehen an **erfundenen Demo-Koordinaten** auf Ackerflächen im Friedrichskoog (Dithmarschen), in einer leicht versetzten Reihe mit ca. 450 m Abstand; zusätzliche Seed-Turbinen (T5+) setzen die Reihe nach Osten fort. Der Seed ergänzt Koordinaten bestehender Seed-Turbinen nur, wenn sie noch fehlen (bestehende Werte werden nicht überschrieben). Über die API angelegte Turbinen können Koordinaten mitbringen; die Position jeder Turbine lässt sich später über `PUT /turbines/{id}/position` (Seite „Turbinen“) setzen oder entfernen. Ohne Koordinaten erscheinen sie nicht auf der Karte, sondern in einer Liste darunter.
+
+Turbinen entstehen auf zwei Wegen: über den Seed (`db/seed/turbines.json`, feste UUIDs) oder zur Laufzeit über `POST /api/v1/turbines` (§6, M9, UUID vom Server). Beide Wege prüfen dieselben Regeln (Cut-in < Cut-out, Nennleistung > 0, Kennlinie mit ≥ 2 streng steigenden Stützpunkten, die bei der Nennleistung endet).
 
 ### PowerCurvePoint (Soll-Kennlinie)
 `id`, `turbine_id` (FK), `wind_speed_ms`, `power_kw`. Unique (`turbine_id`, `wind_speed_ms`). Die Soll-Leistung wird per **linearer Interpolation** zwischen den Stützpunkten berechnet; oberhalb Nennwind konstant `rated_power_kw`.
@@ -116,12 +120,16 @@ Alle Zeitstempel als `TIMESTAMPTZ` (UTC), **nicht** als String. Primärschlüsse
 **Seed:** generische, **simulierte** 2-MW-Kennlinie (Cut-in 3 m/s, Nennwind 12 m/s, 2000 kW, Stützpunkte in 1-m/s-Schritten), für alle Turbinen gleich. Sie ist keine Herstellerkurve und wird in Seed-Datei und README als „generisch/simuliert" gekennzeichnet.
 
 ### RawTelemetry (technische Zwischentabelle)
-Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine_id` (FK), `timestamp`, `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (`RAW_RETENTION_DAYS`, Default **14 Tage**, Cleanup-Task).
+Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine_id` (FK), `timestamp`, `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (die drei letzten nullable, M10), `received_at`. **Unique (turbine_id, timestamp)** für Idempotenz (`ON CONFLICT DO NOTHING`). Aufbewahrung konfigurierbar (`RAW_RETENTION_DAYS`, Default **14 Tage**, Cleanup-Task).
 
 ### TelemetryData (10-Minuten-Bins)
-`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable), `analyzed_at` (TIMESTAMPTZ, nullable; gesetzt, sobald die Power-Curve-Analyse den Bin verarbeitet hat). Unique (turbine_id, timestamp).
+`id`, `turbine_id` (FK), `timestamp` (Beginn des Bins), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`, `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (nullable, M10), `sample_count` (Int), `is_valid` (Bool), `filter_reason` (nullable: `storm` | `low_wind` | `status` | `fault` | `insufficient_samples`), `deviation_pct` (Float, nullable), `analyzed_at` (TIMESTAMPTZ, nullable; gesetzt, sobald die Power-Curve-Analyse den Bin verarbeitet hat). Unique (turbine_id, timestamp).
 
 **Alle** Bins werden gespeichert, auch gefilterte (`is_valid = false`, `filter_reason` gesetzt). Es gilt: `is_valid = true` ⇔ `filter_reason IS NULL`. `deviation_pct` ist nur bei gültigen, bewertbaren Bins gesetzt (siehe §5.2).
+
+**Zusätzliche SCADA-Größen (M10):** `wind_direction_deg` (Windrichtung, aus der Wind kommt, 0° = Nord, im Uhrzeigersinn), `rotor_speed_rpm` (Rotordrehzahl), `ambient_temp_c` (Außentemperatur). Sie sind optional, damit bestehende Datenquellen gültig bleiben; im Bin ist ein Wert `NULL`, wenn kein Sample des Bins ihn liefert. Sie fließen **nicht** in Filter, Analyse oder Diagnose ein, sondern dienen der Darstellung.
+
+**Komponenten-Temperaturen (M11):** `main_bearing_temp_c` (Hauptlager) und `gearbox_oil_temp_c` (Getriebeöl), optional und nullable wie die M10-Größen, in `raw_telemetry` und `telemetry_data` (Bin-Mittelwert). Sie fließen nicht in Filter, Analyse oder Diagnose ein, sondern in die Komponentenansicht des Anlagen-Cockpits (§6, §8).
 
 > Hinweis: Die Anforderung „Yaw-Error > 8°" ist ohne Yaw-Messwert nicht umsetzbar – deshalb die Spalte `yaw_error_deg` (Abweichung Gondelrichtung zu Windrichtung).
 
@@ -140,7 +148,7 @@ Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine
 ## 4. Nachrichtenformat, Messaging, Validierung
 
 **Payload (JSON):**
-`turbine_id` (UUID), `timestamp` (ISO-8601, **mit Zeitzone**), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`.
+`turbine_id` (UUID), `timestamp` (ISO-8601, **mit Zeitzone**), `wind_speed_ms`, `active_power_kw`, `pitch_angle_deg`, `generator_temp_c`, `yaw_error_deg`, `status_flag`; optional (M10) `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c`, (M11) `main_bearing_temp_c`, `gearbox_oil_temp_c` (fehlend oder `null` erlaubt).
 
 **Pydantic-Regeln (streng, `extra="forbid"`):**
 
@@ -151,6 +159,10 @@ Die validierten Rohsamples, Eingabe für die Aggregation. Felder: `id`, `turbine
 | `pitch_angle_deg` | −5 … 95 |
 | `generator_temp_c` | −40 … 200 |
 | `yaw_error_deg` | −180 … 180 |
+| `wind_direction_deg` | 0 … < 360 (M10) |
+| `rotor_speed_rpm` | 0 … `VALIDATION_ROTOR_SPEED_MAX_RPM` (Default 30, M10) |
+| `ambient_temp_c` | `VALIDATION_AMBIENT_TEMP_MIN_C` … `VALIDATION_AMBIENT_TEMP_MAX_C` (Default −40 … 50, M10) |
+| `main_bearing_temp_c`, `gearbox_oil_temp_c` | wie `generator_temp_c` (M11) |
 | `status_flag` | `OPERATING`, `STOPPED`, `MAINTENANCE`, `CURTAILED`, `FAULT` |
 | `timestamp` | Pflicht, tz-aware, höchstens 5 Min in der Zukunft **gegenüber der Wanduhr** |
 | `turbine_id` | muss in `Turbine` existieren, sonst ungültig |
@@ -191,6 +203,7 @@ Treffen mehrere Gründe auf ein Sample zu, gilt die Reihenfolge `storm` > `low_w
 - `filter_reason` eines ungültigen Bins: der häufigste Filtergrund. Gleichstand wird über die Reihenfolge oben aufgelöst. Lagen schon vor dem Filtern zu wenige Samples vor, gilt `insufficient_samples`.
 - Mittelwerte und `sample_count`: bei gültigen Bins über die nicht gefilterten Samples, bei ungültigen über alle Rohsamples des Bins, damit gefilterte Phasen darstellbar bleiben.
 - `status_flag` = häufigster Wert, über dieselbe Sample-Menge.
+- M10-Größen über dieselbe Sample-Menge, aber nur über Samples, die den Wert liefern (sonst `NULL`). `wind_direction_deg` als **Kreismittel** (atan2 der mittleren Sinus- und Kosinusanteile, 0 … < 360), damit 350° und 10° zu 0° statt 180° werden.
 - Ein Bin ganz ohne Rohsamples erzeugt keine Zeile.
 - `deviation_pct` bleibt bis zur Analyse (§5.2) NULL.
 
@@ -245,9 +258,38 @@ Mehrere zutreffende Regeln → mehrere `DiagnosticLog`-Einträge.
 
 ---
 
-## 6. Backend-API (lesend, unter `/api/v1`)
+## 6. Backend-API (unter `/api/v1`)
 
-`GET /health` · `GET /turbines` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins und `filter_reason`) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe und DLQ-Anzahl über die RabbitMQ-Management-API, letzter Bin und letzter Datenempfang je Turbine) · `POST /ingest/telemetry`.
+`GET /health` · `GET /turbines` · `POST /turbines` · `GET /turbines/{id}` · `PUT /turbines/{id}/position` · `GET /turbines/{id}/telemetry?from&to` · `GET /turbines/{id}/power-curve` (Referenzkurve + Ist-Punkte inkl. Kennzeichnung gefilterter Bins und `filter_reason`) · `GET /events?turbine_id&severity&status` · `GET /events/{id}` (inkl. Diagnosen) · `GET /pipeline/status` (Queue-Tiefe und DLQ-Anzahl über die RabbitMQ-Management-API, letzter Bin und letzter Datenempfang je Turbine) · `POST /ingest/telemetry`.
+
+Turbinen anlegen (M9):
+- `POST /turbines` mit `name`, `location`, `cut_in_speed_ms`, `cut_out_speed_ms`, `rated_power_kw`, optional `latitude`/`longitude` (M12, beide oder keine) und `power_curve` (Liste aus `wind_speed_ms`/`power_kw`). Regeln wie beim Seed (§3), Name ohne führende/folgende Leerzeichen, 1–100 Zeichen, Standort 1–200 Zeichen.
+- `PUT /turbines/{id}/position` (M12) mit `latitude` und `longitude` (beide gesetzt oder beide `null` zum Entfernen; Wertebereiche wie §3). Antwort: Stammdaten wie `GET /turbines/{id}`; unbekannte Turbine 404, ungültige Position 422.
+- Antwort `201` mit den Stammdaten und der Kennlinie; ungültige Daten `422`, Name schon vergeben `409`.
+- Turbine und Kennlinie werden in einer Transaktion geschrieben. Ändern und Löschen gibt es nicht (Messdaten, Events und Diagnosen hängen an der Turbine).
+- `GET /turbines/{id}` liefert dieselben Stammdaten und die Kennlinie (u. a. für den Simulator und als Vorlage im Dashboard).
+- Ingestion und `POST /ingest/telemetry` akzeptieren Messwerte der neuen Turbine nach dem nächsten Registry-Refresh (`REGISTRY_REFRESH_S`).
+
+Erweiterungen M10:
+- `/turbines/{id}/telemetry` liefert zusätzlich `wind_direction_deg`, `rotor_speed_rpm`, `ambient_temp_c` (nullable).
+- `GET /park/daily?from&to` liefert je Turbine und **UTC-Tag** (pure Funktion, §5.2-Kennlinie):
+  - `bins`, `operating_bins` (`status_flag = OPERATING`), `valid_bins`
+  - `availability_pct` = `operating_bins / bins × 100`
+  - `energy_kwh` = Σ Bin-Leistung × Bin-Dauer über alle Bins
+  - `expected_kwh` und `actual_valid_kwh` = Σ Soll- bzw. Ist-Leistung × Bin-Dauer über die **gültigen** Bins; `lost_kwh` = `expected_kwh − actual_valid_kwh`
+  - `mean_deviation_pct` = Mittel der gesetzten `deviation_pct` (sonst `null`)
+  - Default-Zeitraum: die letzten `PARK_DAILY_DEFAULT_DAYS` (Default 8) Tage; Zeitraum höchstens `PARK_DAILY_MAX_DAYS` (Default 31) Tage, sonst 422.
+
+Erweiterungen M11 (Anlagen-Cockpit):
+- `/turbines/{id}/telemetry` liefert zusätzlich `main_bearing_temp_c`, `gearbox_oil_temp_c`.
+- `GET /turbines/{id}/insights?from&to` (pure Funktion `app/analysis/insights.py`, Zeitraum wie `/park/daily` mit `INSIGHTS_DEFAULT_DAYS` = 8 und `INSIGHTS_MAX_DAYS` = 31, sonst 422; unbekannte Turbine 404):
+  - `latest`: letzter Bin (Zeit, Wind, Leistung, Rotordrehzahl, alle Temperaturen) und `rated_power_kw`; `energy_kwh` über den Zeitraum.
+  - `time_categories`: Stunden je Zeitkategorie, angelehnt an **IEC 61400-26-1** (zeitbasierte Verfügbarkeit). Zuordnung je Bin in dieser Reihenfolge: `FAULT` → Störung (forced outage); `MAINTENANCE` → geplante Wartung; `CURTAILED` → Abregelung; Filtergrund `storm`/`low_wind` oder `STOPPED` bei Wind über Cut-out → außerhalb Umweltspezifikation; übriges `STOPPED` → sonstiger Stillstand; `OPERATING` mit gültigem Bin und `deviation_pct` > `DEVIATION_THRESHOLD_PCT` → Teilleistung; sonst volle Leistung. Fehlende Bins zählen nicht (keine Kategorie „Information nicht verfügbar“). `availability_pct` = Anteil der Bins in volle Leistung, Teilleistung, außerhalb Umweltspezifikation und Abregelung.
+  - `losses`: Energieverlust in kWh je Ursache, absteigend (Pareto). Soll-Leistung = Kennlinie am Bin-Wind (über Cut-out 0). Störung, Wartung, Abregelung, sonstiger Stillstand: Soll − Ist; Unterleistung: Soll − Ist der gültigen Bins über der Schwelle. Ursachen ohne Verlust entfallen.
+  - `daily`: je UTC-Tag Mittel und Maximum von Generator-, Hauptlager-, Getriebeöl- und Außentemperatur, Energie und Stunden mit Unterleistung (gültige Bins über der Schwelle).
+  - `heatmap`: je UTC-Tag und Stunde der Anteil bewertbarer Bins (`deviation_pct` gesetzt) über der Schwelle in % (`null` ohne bewertbaren Bin).
+  - `components`: Zustand von Rotorblättern, Pitchsystem, Gierantrieb, Hauptlager, Getriebe und Generator: `critical`, wenn die Hauptursache der Diagnose des offenen Events die Komponente betrifft (R4 → Rotorblätter, R2 → Pitchsystem, R1 → Gierantrieb, R3 → Generator); sonst `warning`, wenn das Maximum der Komponententemperatur in den letzten 24 h vor dem neuesten Bin die Warngrenze überschreitet (`TEMP_WARN_MAIN_BEARING_C` 60 °C, `TEMP_WARN_GEARBOX_OIL_C` 70 °C, Generator `DIAG_GEN_TEMP_MAX_C`); `unknown` ohne Messwert; sonst `ok`. Dazu ein deutscher Begründungstext.
+  - `limits`: die verwendeten Warngrenzen und die Abweichungsschwelle, damit das Dashboard sie anzeigt.
 
 Das Backend serviert selbst unter `/api/v1/...`; Nginx reicht `/api/` unverändert durch. Docker-Healthcheck auf `/api/v1/health`. OpenAPI-Doku unter `/api/docs`.
 
@@ -287,6 +329,26 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 | T3 | schleichende Verschmutzung: Leistung sinkt linear über die 8 Backfill-Tage bis ~15 %, danach konstant |
 | T4 | Pitch-Fehlstellung ab Tag 7: Pitch +8°, Leistung × (1 − 2,5 %/° × 8°) = **−20 %** bei jeder Windgeschwindigkeit (Demo-Annahme, `SIM_PITCH_LOSS_PCT_PER_DEG`) |
 | T5+ | gesund (Seed und Simulator erzeugen T5 … Tn als Kopie von T1 mit IDs `00000000-0000-4000-8000-<n>`) |
+| per API angelegt (M9) | gesund, mit eigener Kennlinie, Cut-in/Cut-out und Nennleistung |
+
+**Per API angelegte Turbinen (M9):**
+- Der Simulator fragt alle `SIM_TURBINE_REFRESH_S` (Default 60 s) `GET {SIM_API_URL}/turbines` ab und lädt unbekannte Turbinen über `GET /turbines/{id}`.
+- Beim Start übernimmt er alle schon vorhandenen Turbinen sofort, sie bekommen also auch den Backfill. Später angelegte Turbinen übernimmt er erst, wenn er sie in **zwei aufeinanderfolgenden Abfragen** gesehen hat. Mit `SIM_TURBINE_REFRESH_S ≥ REGISTRY_REFRESH_S` kennt die Ingestion die Turbine dann schon, und die ersten Messwerte landen nicht in der DLQ.
+- Turbinen mit Seed-ID (`00000000-0000-4000-8000-…`) übernimmt er nie aus der API; für sie gilt weiter `SIM_TURBINE_COUNT`. Neue Turbinen sind gesund, die Szenarien bleiben an T2–T4 gebunden.
+- Danach liefert er für sie Echtzeit-Daten (kein nachträglicher Backfill). Bis der erste 10-Min-Bin geschlossen und analysiert ist, zeigt das Dashboard „Keine Daten“.
+- Ist das Backend nicht erreichbar, arbeitet der Simulator mit den bekannten Turbinen weiter und versucht es beim nächsten Intervall erneut.
+- Der Windverlauf neu übernommener Turbinen nutzt denselben Park-Wind; die Zufallsfolge der Seed-Turbinen verschiebt sich dadurch ab diesem Zeitpunkt (Determinismus gilt für einen Lauf ohne Laufzeit-Änderungen).
+
+**Zusätzliche Größen (M10, Demo-Annahmen, eigener Zufallsstrom `SIM_SEED + 3`, damit Wind, Leistung und Szenarien unverändert bleiben):**
+- Windrichtung: parkweiter, korrelierter Verlauf um `SIM_WIND_DIRECTION_MEAN_DEG` (Default 240°, Südwest) mit Streuung `SIM_WIND_DIRECTION_STD_DEG` (30°) und derselben Korrelationszeit wie der Wind, je Turbine ± `SIM_WIND_DIRECTION_TURBINE_STD_DEG` (3°).
+- Rotordrehzahl: 0 bei `STOPPED`; unter Cut-in Trudeln bis `SIM_ROTOR_MIN_RPM` (6) × Wind / Cut-in; darüber `SIM_ROTOR_RATED_RPM` (16) × Wind / Nennwind, begrenzt auf [`SIM_ROTOR_MIN_RPM`, `SIM_ROTOR_RATED_RPM`]; Rauschen `SIM_ROTOR_NOISE_STD_RPM` (0,2).
+- Außentemperatur: `SIM_AMBIENT_TEMP_MEAN_C` (10 °C) mit Tagesgang ± `SIM_AMBIENT_TEMP_DIURNAL_C` (4 °C), Maximum `SIM_AMBIENT_TEMP_PEAK_HOUR_UTC` (14 Uhr UTC), Rauschen `SIM_AMBIENT_TEMP_NOISE_STD_C` (0,3 °C), für alle Turbinen gleich.
+
+**Betriebsereignisse und Komponenten-Temperaturen (M11, Demo-Annahmen, eigene Zufallsströme `SIM_SEED + 4` für Ereignisse und `SIM_SEED + 5` für Temperaturen):**
+- Geplante Wartung: jede Seed-Turbine einmal, Turbine *i* (0-basiert) an Tag `SIM_MAINTENANCE_FIRST_DAY` (2) + *i* ab `SIM_MAINTENANCE_START_HOUR_UTC` (8) für `SIM_MAINTENANCE_DURATION_H` (4 h): `MAINTENANCE`, 0 kW, Rotor 0. `0` h schaltet sie ab.
+- Störungen: auf allen Turbinen im Mittel `SIM_FAULTS_PER_DAY` (0,3) pro Tag, Dauer gleichverteilt zwischen `SIM_FAULT_MIN_MIN` (30) und `SIM_FAULT_MAX_MIN` (120) Minuten: `FAULT`, 0 kW, Rotor 0. Wartung hat Vorrang vor Störung, beide vor dem Sturm-Stopp. Wind und Szenarien bleiben unverändert; die Bins werden über den Statusfilter nicht bewertet.
+- Hauptlager: Außentemperatur + `SIM_BEARING_TEMP_RISE_C` (12) + `SIM_BEARING_TEMP_LOAD_RISE_C` (18) × Auslastung; Getriebeöl: Außentemperatur + `SIM_GEARBOX_OIL_TEMP_RISE_C` (25) + `SIM_GEARBOX_OIL_TEMP_LOAD_RISE_C` (25) × Auslastung. Beide folgen dem Ziel träge (Zeitkonstante `SIM_COMPONENT_TEMP_TAU_MIN`, 30 min) mit Rauschen `SIM_COMPONENT_TEMP_NOISE_STD_C` (0,3 °C).
+- Szenario T1: Getriebeöl steigt linear über `SIM_T1_GEARBOX_RAMP_DAYS` (8) Tage um bis zu `SIM_T1_GEARBOX_OIL_EXTRA_C` (12 °C) – überschreitet bei hoher Last die Warngrenze, ohne die Leistung zu ändern (keine Underperformance).
 
 **Ereignisse (alle Parameter per `.env`):**
 - Sturmphase an Tag 5 ab Stunde 12 (ab Tagesbeginn), Dauer 3 h, Wind 28 m/s (> 25 m/s, 0 kW, siehe Hysterese) → darf **keinen** Alarm auslösen
@@ -297,7 +359,7 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 
 ## 8. Dashboard (Next.js, nur über das Gateway unter `/`)
 
-Greift **nur über die Lese-API** `/api/v1` zu, nicht auf die Datenbank. Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
+Greift **nur über die API** `/api/v1` zu, nicht auf die Datenbank. Einzige Schreibfunktion ist das Anlegen von Turbinen (M9). Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
 
 - **Aktualisierung:** alle `DASHBOARD_REFRESH_S` (Default 15 s) per SWR. Unveränderte Antworten zeichnen nichts neu.
 - **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT` und `SEVERITY_HIGH_PCT` kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
@@ -305,18 +367,23 @@ Greift **nur über die Lese-API** `/api/v1` zu, nicht auf die Datenbank. Der Con
 - **Darstellung:** dunkles Leitstand-Design als Standard, helles Design umschaltbar (im Browser gespeichert). Ampelfarben nie allein, immer mit Text oder Symbol. WCAG-AA-Kontrast, per Tastatur bedienbar, ARIA-Beschriftungen für Tabellen, Gauges und Diagramme. Ab 360 px Breite nutzbar.
 - **Formate:** deutsche Zahlen, 24-h-Zeit in Browser-Ortszeit, UTC im Tooltip.
 - **Adressen:** stabile URL je Seite und je Event (`/events/{id}`); Filter und Auswahl stehen in der URL.
-- **Nur echte API-Daten:** keine Wetterdaten, keine Karten mit erfundenen Koordinaten, keine Steuerelemente.
+- **Nur echte API-Daten:** keine Wetterdaten, keine Karten mit erfundenen Koordinaten, keine Steuerelemente für die Anlagen.
 
 Seiten:
 
-1. **Übersicht (`/`):** Kennzahlen (Turbinen je Ampel, offene Events, mittlere Abweichung, Datenaktualität), schematischer Parkplan, Meldungsliste der offenen Events und eine Kachel je Turbine mit Gauge der Abweichung und Hinweis „Backfill läuft“. Ampel:
+1. **Übersicht (`/`):** Kennzahlen (Turbinen je Ampel, offene Events, mittlere Abweichung, Datenaktualität), interaktive Parkkarte (M12), Meldungsliste der offenen Events und eine Kachel je Turbine mit Gauge der Abweichung und Hinweis „Backfill läuft“. Ampel:
    - grün = kein offenes Event
    - gelb = offenes Event `low`
    - rot = offenes Event `medium` oder `high`
    - grau = seit 30 Min (`DASHBOARD_STALE_MIN`) keine Daten
-2. **Power Curve (`/power-curve`):** Turbine und Zeitraum wählbar. Ist-Punkte gegen die Soll-Kennlinie mit ±12-%-Band; gefilterte Bins grau mit Grund im Tooltip. Zusatzkachel mit Bins gesamt, gültig und gefiltert nach Grund.
+2. **Power Curve (`/power-curve`):** Turbine und Zeitraum wählbar. Ist-Punkte gegen die Soll-Kennlinie mit gestrichelter Toleranzgrenze (Soll − `DEVIATION_THRESHOLD_PCT`) und schattiertem Korridor dazwischen. Bewertete Punkte innerhalb der Toleranz in der Akzentfarbe, Punkte unter der Toleranz rot, gefilterte Bins als graue Ringe mit Grund im Tooltip (Tooltip zeigt Ist, Soll und Abweichung). Legende über dem Diagramm mit Anzahl je Gruppe. Daneben Kennzahlen: Bins gesamt mit Anteil bewertet, Anteil unter Toleranz, mittlere Abweichung, Filtergründe nach Häufigkeit. Achsen mit deutschem Zahlenformat (gilt für alle Diagramme).
 3. **Events & Diagnose (`/events`, `/events/{id}`):** Tabelle mit Filtern (Turbine, Schwere, Status). Detail mit Status, Schwere, maximaler Abweichung und Ende; wahrscheinliche Ursachen mit Konfidenz, Messwerte, „Was bedeutet das?“, „Empfohlene Prüfung“ und dem Hinweis, wie oft das Event kurz unterbrochen wurde.
 4. **Pipeline (`/pipeline`):** Datenfluss Simulator → RabbitMQ → Ingestion → Aggregation → Analyse mit Status je Stufe, soweit die API ihn liefert; Queue-Tiefe, DLQ-Anzahl, letzter Empfang und letzter Bin je Turbine. Teilergebnisse der API werden angezeigt.
+   **Parkkarte (M12):** Leaflet-Karte mit Zoom (Mausrad, Buttons, Touch) und Verschieben. Grundkarte umschaltbar: **Satellit** (Esri World Imagery, Standard) und **Karte** (OpenStreetMap), jeweils mit Quellenangabe; Maßstabsleiste. Turbinen erscheinen an ihren Koordinaten als Marker mit Name, Ampelfarbe und Status-Kurztext (nicht nur Farbe); Klick öffnet die Turbinen-Details wie bisher, das Popup verlinkt Cockpit und Messwerte. Der Kartenausschnitt passt sich beim Laden an alle Turbinen an (Button „Alle Turbinen“ stellt das wieder her). Die Kacheln lädt der Browser direkt vom Kartendienst (Internetzugang nötig); ohne Kacheln bleibt die Karte mit Markern bedienbar. Turbinen ohne Koordinaten stehen in einer Liste unter der Karte.
+5. **Turbinen (`/turbines`, M9):** Tabelle aller Turbinen (Name, Standort, Nennleistung, Ampel) und Formular „Turbine hinzufügen“. Die Kennlinie wird als CSV (`wind_speed_ms,power_kw`) eingegeben und ist mit der Kennlinie einer bestehenden Turbine vorbelegt (Vorlage wählbar). Fehler der API (422, 409) erscheinen als deutsche Meldung am Formular; nach Erfolg erscheint die Turbine ohne Neuladen in der Tabelle und in der Übersicht mit dem Hinweis, dass Daten erst nach dem nächsten Simulator-Abgleich und dem ersten 10-Min-Bin eintreffen.
+6. **Messwerte (`/measurements`, M10):** Turbine und Zeitraum (24 h, 3 Tage, 8 Tage) in der URL. Zeitreihen der 10-Min-Bins mit gemeinsamer Zeitachse und Zoom: Wind und Leistung, Abweichung mit Schwelle `DEVIATION_THRESHOLD_PCT`, Pitch und Rotordrehzahl, Gierfehler, Generator- und Außentemperatur. Gefilterte Bins grau markiert. Dazu eine **Windrose** (12 Sektoren à 30°, Windklassen 0–4, 4–8, 8–12, 12–16, > 16 m/s, Anteil der Bins in %) und eine Tabelle der Kennwerte (Min, Mittel, Max je Größe).
+8. **Anlagen-Cockpit (`/cockpit`, M11):** Turbine und Zeitraum (3, 8, 14, 31 Tage) in der URL, Daten aus `/turbines/{id}/insights`. Kacheln: Leistungs-Tacho (aktuelle Leistung gegen Nennleistung, Wind, Rotordrehzahl, Energie im Zeitraum), aktuelle Temperaturen je Komponente gegen ihre Warngrenze, Komponenten-Schema der Gondel mit Zustand (Farbe **und** Icon/Text), Unterleistungs-Stunden je Tag, Energieverluste nach Ursache (Pareto), Zeitanteile nach IEC 61400-26 (Ring mit Verfügbarkeit in der Mitte), Temperaturverläufe (Tagesmittel mit Warngrenzen) und Heatmap Stunde × Tag des Unterleistungs-Anteils. Jede Grafik hat eine Tabellenansicht oder eine Tabelle daneben.
+7. **Park-Vergleich (`/park`, M10):** Daten aus `/park/daily`. Kennzahlen des Zeitraums (Energie, Verfügbarkeit, Ertragsverlust), Balken Ist- gegen Soll-Energie je Turbine, Verfügbarkeit je Turbine, **Heatmap** mittlere Abweichung je Turbine und UTC-Tag (leere Zellen = nicht bewertbar), Linien Tagesenergie je Turbine.
 
 ---
 
@@ -376,6 +443,10 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M7 | Backend-API, Dashboard, Nginx-Gateway | Alle Dashboard-Seiten funktionieren |
 | M7b | Dashboard von Streamlit auf Next.js umgestellt (Begründung in `ARCHITEKTUR.md`), Backend unverändert | Vier Seiten im Stack, Vitest und Playwright grün, Einstellungen zur Laufzeit belegt |
 | M8 | Smoke-Test, README, CI, Aufräumen | Abschnitt 11 erfüllt |
+| M9 | Turbinen zur Laufzeit anlegen: `POST/GET /turbines`, Seite `/turbines`, Simulator übernimmt neue Turbinen | Turbine im Dashboard angelegt, nach Abgleich Messwerte und Bins im Stack, keine DLQ-Einträge für sie |
+| M12 | Turbinen-Koordinaten (Modell, Seed, API, Formular) und interaktive Satellitenkarte in der Übersicht | Turbinen an ihren Koordinaten auf der Karte, Zoom und Kartenwechsel funktionieren, alle Prüfungen grün |
+| M11 | Komponenten-Temperaturen, Wartung und Störungen im Simulator, `/turbines/{id}/insights`, Seite `/cockpit` | Cockpit zeigt je Turbine Tacho, Temperaturen, Komponenten, Verluste, IEC-Zeitanteile und Heatmap; Szenarien und Events unverändert, alle Prüfungen grün |
+| M10 | Neue SCADA-Größen (Windrichtung, Rotordrehzahl, Außentemperatur) in Validierung, Datenmodell, Aggregation, Simulator und API; `/park/daily`; Seiten `/measurements` und `/park` | Neue Größen in Bins und Diagrammen, Szenarien und Events unverändert, alle Prüfungen grün |
 
 ---
 
@@ -398,3 +469,5 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
   - Gelöst in M6c durch die Zusammenführungsregel (§5.2): Bei allen 6 gemessenen Startzeiten entsteht je Fehlerturbine genau ein Event; die Unterbrechungen sind über `reopen_count` sichtbar.
 - **Zwei Störungen innerhalb von 24 h verschmelzen:** Beginnt ein neuer, eigenständiger Fehler weniger als `EVENT_MERGE_GAP_HOURS` nach dem Ende eines Events derselben Turbine, wird er als Fortsetzung des alten Events geführt (`start_time` des alten Events, `reopen_count` > 0). Die Diagnose läuft nach dem Wiederöffnen neu und zeigt die aktuelle Ursache.
 - **Laufzeit:** Die 5 Minuten aus §11 sind ein Richtwert und hängen von den Docker-Ressourcen ab (gemessen 185–299 s bei 4 CPUs / 3,8 GB, langsamer bei ausgelasteter VM). Empfohlen: 4 CPUs und 6 GB RAM für Docker.
+- **Turbinen anlegen ohne Anmeldung (M9):** `POST /api/v1/turbines` ist wie die übrige API nicht geschützt. Das ist für die lokale Demo hinter dem Gateway gedacht; vor einem Betrieb im Netz braucht die API eine Authentifizierung.
+- **Keine Bearbeitung, kein Löschen (M9):** Angelegte Turbinen lassen sich über die API weder ändern noch löschen. Ein Tippfehler im Namen oder in der Kennlinie wird über die Datenbank (`docker compose exec postgres psql …`) korrigiert, solange noch keine Messdaten an der Turbine hängen.

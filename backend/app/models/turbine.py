@@ -11,6 +11,10 @@ class Turbine(Base):
     __table_args__ = (
         CheckConstraint("cut_in_speed_ms < cut_out_speed_ms", name="cut_in_below_cut_out"),
         CheckConstraint("rated_power_kw > 0", name="rated_power_positive"),
+        # WGS84 coordinates (M12): both or none, valid ranges
+        CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="coordinates_complete"),
+        CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
+        CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -19,6 +23,8 @@ class Turbine(Base):
     cut_in_speed_ms: Mapped[float] = mapped_column(default=3.0, server_default="3.0")
     cut_out_speed_ms: Mapped[float] = mapped_column(default=25.0, server_default="25.0")
     rated_power_kw: Mapped[float]
+    latitude: Mapped[float | None]
+    longitude: Mapped[float | None]
 
 
 class PowerCurvePoint(Base):
