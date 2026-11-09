@@ -60,16 +60,43 @@ function fit(map: L.Map, turbines: Located[]) {
   map.fitBounds(boundsOf(turbines), { padding: [48, 48], maxZoom: 17 });
 }
 
-/** Fits the view once when the map appears and again only when the set of turbines changes. */
+/**
+ * Fits the view when the map appears and again when the set of turbines changes. The page
+ * layout can still shift while data loads, so the map also follows its container size and
+ * refits until the user has moved or zoomed it.
+ */
 function FitOnChange({ turbines }: { turbines: Located[] }) {
   const map = useMap();
   const key = turbines.map((t) => `${t.id}:${t.latitude}:${t.longitude}`).join("|");
   const last = useRef<string | null>(null);
+  const touched = useRef(false);
+  const latest = useRef(turbines);
+
   useEffect(() => {
+    latest.current = turbines;
     if (last.current === key) return;
     last.current = key;
+    map.invalidateSize();
     fit(map, turbines);
   }, [key, map, turbines]);
+
+  useEffect(() => {
+    const container = map.getContainer();
+    const markTouched = () => {
+      touched.current = true;
+    };
+    const events = ["mousedown", "wheel", "touchstart", "keydown"] as const;
+    events.forEach((name) => container.addEventListener(name, markTouched, { passive: true }));
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+      if (!touched.current) fit(map, latest.current);
+    });
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      events.forEach((name) => container.removeEventListener(name, markTouched));
+    };
+  }, [map]);
   return null;
 }
 
