@@ -4,7 +4,6 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { AppShell } from "@/components/AppShell";
 import { Providers } from "@/components/Providers";
 import { DEFAULT_CONFIG, type RuntimeConfig } from "@/lib/runtime-config";
 
@@ -30,9 +29,16 @@ function runtimeConfig(): RuntimeConfig {
   return {
     refreshMs: positive("DASHBOARD_REFRESH_S", DEFAULT_CONFIG.refreshMs / 1000) * 1000,
     apiTimeoutMs: positive("DASHBOARD_API_TIMEOUT_S", DEFAULT_CONFIG.apiTimeoutMs / 1000) * 1000,
+    reportTimeoutMs: positive("DASHBOARD_REPORT_TIMEOUT_S", DEFAULT_CONFIG.reportTimeoutMs / 1000) * 1000,
     deviationThresholdPct: positive("DEVIATION_THRESHOLD_PCT", DEFAULT_CONFIG.deviationThresholdPct),
     severityMediumPct: positive("SEVERITY_MEDIUM_PCT", DEFAULT_CONFIG.severityMediumPct),
     severityHighPct: positive("SEVERITY_HIGH_PCT", DEFAULT_CONFIG.severityHighPct),
+    reportChunkDays: Math.floor(
+      Math.min(
+        positive("PARK_DAILY_MAX_DAYS", DEFAULT_CONFIG.reportChunkDays),
+        positive("INSIGHTS_MAX_DAYS", DEFAULT_CONFIG.reportChunkDays),
+      ),
+    ),
   };
 }
 
@@ -45,7 +51,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body data-refresh-ms={config.refreshMs}>
         <Providers config={config}>
-          <AppShell>{children}</AppShell>
+          {children}
         </Providers>
       </body>
     </html>

@@ -498,6 +498,51 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Stack: Nord-1 über die neue Turbinen-Seite positioniert und auf der Karte sichtbar (auf einem Feld östlich von T4).
 - Im Browser in dunklem und hellem Design: Power Curve, Übersicht, Cockpit, Park-Vergleich, Messwerte, Pipeline und Turbinen. Keine Konsolenfehler.
 
+### M13 – Leitwarten-Layout, Exporte und Berichte – umgesetzt (Branch `feature/ui-reporting`, nicht gemergt)
+
+**Umfang (SPEC §8 „Berichte & Export“, „Exporte (M13)“, „Layout (M13)“):**
+- **Layout:** volle Breite mit 12er-Raster (2 Spalten ab 1440 px, 3 ab 1920 px), neue Flächen-Tokens, `tabular-nums`, Einheiten klein und gedämpft. Jede Filterseite hat eine sticky Kopfleiste (`PageHeader`) mit Turbine, Zeitraum und Export-Menü.
+- **Kontext-Exporte:** Messwerte (CSV der 10-min-Bins, JSON, Windrose PNG/SVG), Power Curve (CSV, PNG), Park (XLSX mit zwei Blättern, CSV), Events (CSV, Wartungsprotokoll als Druck/PDF). CSV: UTF-8-BOM, Semikolon, Dezimalkomma, CRLF. XLSX und ZIP mit `fflate` 0.8.2; Parquet bewusst nicht (JSON stattdessen, SPEC).
+- **Seite „Berichte & Export“ (`/reports`):** Zeitraum-Presets und frei, Turbinenauswahl, Module (KPI, IEC-Zeitanteile, Verluste, Events, Kennlinien). Lange Zeiträume werden in Stücke ≤ `min(PARK_DAILY_MAX_DAYS, INSIGHTS_MAX_DAYS)` zerlegt und zusammengeführt. A4-Vorschau (hell) mit Kopf, KPIs, Tabellen und Prüfvermerk; „Als PDF speichern“ druckt nur das Dokument, „Komplettpaket als ZIP“ enthält `bericht.html` und 6 CSV-Dateien. Neue Variable `DASHBOARD_REPORT_TIMEOUT_S`.
+- **UI-Korrekturen:** Übersicht mit allen Turbinen in bis zu 5 Spalten und einheitlichen Status-Begriffen Normal/Warnung/Kritisch/Offline; Cockpit als Bento-Raster, Heatmap ohne Überlappung von Achse und Legende; Messwerte mit Diagrammen links (8) und sticky Windrose und Kennzahlen rechts (4).
+
+**Geprüft:**
+- Lokal (Node 24): `tsc`, `eslint` ohne Befund, Vitest 98 von 98 (neu: `export.test.ts` mit 17 Tests sowie Export- und Berichtstests in `views.test.tsx`), `next build` grün.
+- Im Browser (1920 px, gemockte API): alle Seiten; alle vier Messwerte-Exporte erzeugen korrekte Dateien; ZIP-Inhalt geprüft; „Als PDF speichern“ druckt nur das Berichtsdokument (Betriebsbericht, KPI-Zusammenfassung, Diagnose-Events, Prüfvermerke) und räumt danach auf.
+- **Noch offen:** `scripts/check.sh`, Playwright und der Stack-Test. Die Docker-Engine lieferte während der Arbeit HTTP 500, deshalb liefen diese Prüfungen nicht.
+
+### M13b – Gestaltungssystem und Übersicht nach Dringlichkeit – umgesetzt (Branch `feature/ui-reporting`)
+
+**Anlass:** Rückmeldung, das Dashboard wirke „vibe-coded“: alles gleich wichtig, viel Farbe, Karten in Karten, uneinheitliche Maße.
+
+**Umfang (SPEC §8 „Gestaltungssystem (M13b)“):**
+- **Übersicht:** oben der Satz „3 von 5 Turbinen brauchen Aufmerksamkeit“ mit Kurzfakten, darunter nur die auffälligen Turbinen (Status, Ursache, Abweichung, seit wann, Links zu Cockpit und Kennlinie). Die fünf Tacho-Karten und vier KPI-Kacheln sind durch eine ruhige Tabelle „Alle Turbinen“ neben der Karte ersetzt. `DeviationGauge` entfällt.
+- **Farbe:** „Normal“ neutral (auch Karte, Komponenten, Zeitanteil „Volle Leistung“), geschlossene Events ohne Farbe, Leistungs-Tacho blau statt orange.
+- **System:** Schrift-, Abstands- und Diagrammhöhen-Tokens; alle Bildschirm-Stile darauf umgestellt (Druck-Stile bleiben in pt). Erklärtexte unter den Seitentiteln entfernt.
+- **Diagramme:** zentrale ruhigere Achsen und Tooltips (`charts/style.ts`), Linienbeschriftung am Ende statt Legende (Temperaturverlauf, tägliche Energie bei ≤ 4 Turbinen).
+- **Datenstand:** Kopfzeile „Datenstand vor 3 min“ (`DataAge`).
+
+**Geprüft:** `tsc`, `eslint`, Vitest 98 von 98, `next build`; im Browser gegen den laufenden Stack (1600 px, dunkel und hell): Übersicht, Cockpit, Messwerte, Power Curve, Park, Events.
+
+### M14 – Landing Page und Demo-Anmeldung – umgesetzt (Branch `feature/ui-reporting`)
+
+**Anlass:** Wunsch nach einer Startseite im Stil eines Produktauftritts mit Anmeldung. Entscheidung des Nutzers: Landing Page auf `/`, ein gemeinsamer Zugang `admin` / `admin` für alle, nach der Anmeldung direkt ins Dashboard.
+
+**Umfang (SPEC §8 Seiten 0 und 1):**
+- **Routen:** Dashboard-Seiten in der Gruppe `src/app/(app)` mit eigenem Layout (Navigation); die Übersicht zieht nach `/uebersicht`. Startseite und `/anmelden` ohne Navigation.
+- **Landing Page:** Anlage als SVG (Rotor dreht langsam, steht bei „reduzierter Bewegung“), Überschrift mit Verlauf, zwei Glas-Karten mit Live-Daten aus `/api/v1/turbines` (Anteil „Normal“, Abweichung je Turbine mit Schwelle), Funktionen und Ablauf. Immer dunkel, gleiche Schrift- und Abstands-Tokens.
+- **Anmeldung:** Server Action prüft gegen `DASHBOARD_LOGIN_USER` / `DASHBOARD_LOGIN_PASSWORD` (zeitkonstant), setzt ein HttpOnly-Cookie mit HMAC (`DASHBOARD_SESSION_SECRET`, leer = zufällig je Start). `src/proxy.ts` (Next-16-Nachfolger der Middleware) leitet ohne gültiges Cookie auf `/anmelden?next=…` um; Rücksprung nur auf Pfade dieser Seite. „Abmelden“ in der Kopfzeile.
+- **Gateway:** `Host $http_host` statt `$host` (mit Port). Sonst lehnt Next.js die Server Action ab, weil Origin (`localhost:8080`) und Host (`localhost`) nicht passen.
+- **Grenze:** nur eine Sperre der Oberfläche; die API bleibt offen.
+
+**Geprüft:** `tsc`, `eslint`, Vitest 102 von 102 (neu: `session.test.ts`); Playwright gemockt 11 von 11 (neu: Landing Page, Sperre mit Fehlversuch, Rücksprung, Abmelden; alle Seiten mit Anmeldung); Stack über das Gateway: `/` und `/healthz` offen, Dashboard-Seiten leiten um, Anmeldung führt zur angeforderten Seite.
+
+**Nachtrag M14b – längere Landing Page mit Wind-Animationen:**
+- **Hero:** Windströmungslinien ziehen über das Bild, Scroll-Hinweis.
+- **Neue Abschnitte** (blenden beim Scrollen ein): „Park live“ (je Turbine ein kleines Windrad, Rotor steht bei „Offline“, Status und Abweichung aus der API), „Vom Windstoß zur Diagnose“ (Datenfluss mit wandernden Paketen), „Was die Kennlinie verrät“ (Skizze ohne Achsenwerte, Kurve zeichnet sich, einige Punkte fallen unter die Toleranz), vier Ursachen mit animierten Symbolen und Texten aus `EXPLANATIONS`, sechs Funktionsseiten, Technik, Abschluss mit Aufruf und Fußzeile.
+- **Bewegung:** Alle Animationen stehen bei „reduzierter Bewegung“ still.
+- **Geprüft:** `tsc`, `eslint`, Vitest 102 von 102. Playwright gemockt 11 von 11; der Landing-Test prüft jetzt auch ein Windrad je Turbine und vier Ursachen. Sichtprüfung im Stack bei 1440 px und 375 px, ohne horizontales Scrollen.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

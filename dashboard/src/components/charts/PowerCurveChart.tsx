@@ -164,6 +164,7 @@ export const PowerCurveChart = memo(function PowerCurveChart({ curve }: { curve:
     <Chart
       option={option}
       className="chart-tall"
+      exportId="power-curve"
       label={`Leistungskennlinie: ${valid} bewertete und ${curve.points.length - valid} nicht bewertete 10-Minuten-Werte gegen die Soll-Kennlinie mit Toleranzgrenze minus ${band} Prozent. Die Zahlen stehen auch neben dem Diagramm.`}
     />
   );

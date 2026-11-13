@@ -39,7 +39,7 @@ const PANELS: Panel[] = [
 
 const FILTERED = "Gefiltert (nicht bewertet)";
 const TOP = 46;
-const PANEL_H = 82;
+const PANEL_H = 90; // 7 panels fill .chart-stack (4 × --chart-sm = 960 px)
 const GAP = 34;
 
 /**

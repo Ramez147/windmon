@@ -1,11 +1,14 @@
 import type { ComponentStatus, EventStatus, FilterReason, LossCause, Severity, TimeCategory, TrafficLight } from "./api";
 
-export const LIGHT: Record<TrafficLight, { label: string; short: string }> = {
-  green: { label: "Normalbetrieb", short: "Normal" },
-  yellow: { label: "Leichte Unterleistung", short: "Leicht" },
-  red: { label: "Deutliche Unterleistung", short: "Deutlich" },
-  grey: { label: "Keine aktuellen Daten", short: "Keine Daten" },
+/** Traffic light (SPEC §8): one short word everywhere, the detail as tooltip and for screen readers. */
+export const LIGHT: Record<TrafficLight, { label: string; detail: string }> = {
+  green: { label: "Normal", detail: "kein offenes Event" },
+  yellow: { label: "Warnung", detail: "leichte Unterleistung, offenes Event mit Schwere niedrig" },
+  red: { label: "Kritisch", detail: "deutliche Unterleistung, offenes Event mit Schwere mittel oder hoch" },
+  grey: { label: "Offline", detail: "keine aktuellen Daten" },
 };
+
+export const lightText = (light: TrafficLight) => `${LIGHT[light].label} (${LIGHT[light].detail})`;
 
 export const SEVERITY: Record<Severity, string> = { low: "niedrig", medium: "mittel", high: "hoch" };
 

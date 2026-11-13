@@ -12,7 +12,7 @@ import {
   VisualMapComponent,
 } from "echarts/components";
 import * as echarts from "echarts/core";
-import { CanvasRenderer } from "echarts/renderers";
+import { CanvasRenderer, SVGRenderer } from "echarts/renderers";
 
 echarts.use([
   BarChart,
@@ -31,6 +31,8 @@ echarts.use([
   LegendComponent,
   TooltipComponent,
   CanvasRenderer,
+  // only for image exports (M13); the screen uses the canvas
+  SVGRenderer,
 ]);
 
 export { echarts };

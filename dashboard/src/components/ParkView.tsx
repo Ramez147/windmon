@@ -4,8 +4,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
 import { AvailabilityBars, DailyEnergyLines, DeviationHeatmap, EnergyBars } from "@/components/charts/ParkCharts";
-import { EmptyState, ErrorState, Kpi, Skeleton, Tile } from "@/components/ui";
+import { ExportMenu } from "@/components/ExportMenu";
+import { BarSelect, EmptyState, ErrorState, Kpi, PageHeader, Skeleton, Tile } from "@/components/ui";
 import type { ParkDaily } from "@/lib/api";
+import { download, exportName, MIME, sheetRows, toCsv, toXlsx } from "@/lib/export";
+import { DAILY_COLUMNS, TOTALS_COLUMNS, type DailyRow } from "@/lib/export-columns";
 import { fmtNumber, fmtPct } from "@/lib/format";
 import { useParkDaily } from "@/lib/hooks";
 import { parkDays, parkTotals, turbineTotals, type TurbineTotals } from "@/lib/measurements";
@@ -103,15 +106,15 @@ function Park({ park }: { park: ParkDaily }) {
       <Tile title="Energie" className="span-3"><Kpi value={mwh(sum.energyKwh)} unit="MWh" label="erzeugt im Zeitraum" /></Tile>
       <Tile title="Erwartet" className="span-3"><Kpi value={mwh(sum.expectedKwh)} unit="MWh" label="laut Kennlinie (gültige Bins)" /></Tile>
       <Tile title="Verlust" className="span-3"><Kpi value={mwh(sum.lostKwh)} unit="MWh" label={`${fmtPct(sum.lossPct)} der erwarteten Energie`} /></Tile>
-      <Tile title="Verfügbarkeit" className="span-3"><Kpi value={fmtPct(sum.availabilityPct)} label="Anteil der Bins im Betrieb" /></Tile>
+      <Tile title="Verfügbarkeit" className="span-3"><Kpi value={sum.availabilityPct === null ? "–" : fmtNumber(sum.availabilityPct, 1)} unit={sum.availabilityPct === null ? undefined : "%"} label="Anteil der Bins im Betrieb" /></Tile>
       <Tile title="Ist- und Soll-Energie je Turbine" className="span-8"><EnergyBars totals={totals} /></Tile>
       <Tile title="Verfügbarkeit je Turbine" className="span-4"><AvailabilityBars totals={totals} /></Tile>
-      <Tile title="Mittlere Abweichung je Tag" className="span-12">
+      <Tile title="Mittlere Abweichung je Tag" className="span-12 xl-6">
         <p className="park-note first">Rot = Unterleistung (Ist unter der Kennlinie), Blau = über der Kennlinie. Nur gültige Bins.</p>
         <DeviationHeatmap park={park} days={days} />
         <HeatmapTable park={park} days={days} />
       </Tile>
-      <Tile title="Tägliche Energie" className="span-12">
+      <Tile title="Tägliche Energie" className="span-12 xl-6">
         <DailyEnergyLines park={park} days={days} />
         <p className="park-note">Der laufende Tag und der erste Tag einer neuen Turbine sind unvollständig.</p>
       </Tile>
@@ -125,7 +128,8 @@ export function ParkView() {
   const router = useRouter();
   const pathname = usePathname();
   const range = RANGES.find((r) => r.value === params.get("range")) ?? RANGES[1]!;
-  const { data, error, isLoading, mutate } = useParkDaily(rangeStart(range.days));
+  const from = rangeStart(range.days);
+  const { data, error, isLoading, mutate } = useParkDaily(from);
 
   const setRange = useCallback(
     (value: string) => {
@@ -136,6 +140,35 @@ export function ParkView() {
     [params, pathname, router],
   );
 
+  const totals = data ? turbineTotals(data) : [];
+  const daily: DailyRow[] = data
+    ? data.turbines.flatMap((t) => t.days.map((d) => ({ ...d, turbine: t.name })))
+    : [];
+  const name = (ext: string) => exportName({ content: "park-vergleich", from: data?.start ?? from, to: data?.end, ext });
+  const none = !totals.length;
+  const exports = [
+    {
+      label: "Excel (.xlsx)",
+      hint: "Blätter „Turbinen“ (Vergleichstabelle) und „Tageswerte“",
+      disabled: none,
+      run: () =>
+        download(
+          name("xlsx"),
+          toXlsx([
+            { name: "Turbinen", rows: sheetRows(totals, TOTALS_COLUMNS) },
+            { name: "Tageswerte", rows: sheetRows(daily, DAILY_COLUMNS) },
+          ]),
+          MIME.xlsx,
+        ),
+    },
+    {
+      label: "CSV (Vergleichstabelle)",
+      hint: "Eine Zeile je Turbine, Excel-tauglich",
+      disabled: none,
+      run: () => download(name("csv"), toCsv(totals, TOTALS_COLUMNS), MIME.csv),
+    },
+  ];
+
   let body;
   if (error) body = <Tile title="Park-Vergleich"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
   else if (isLoading || !data) body = <Tile title="Park-Vergleich"><Skeleton height={420} /></Tile>;
@@ -144,14 +177,12 @@ export function ParkView() {
 
   return (
     <>
-      <div className="filters">
-        <label className="field">
-          Zeitraum (UTC-Tage)
-          <select value={range.value} onChange={(e) => setRange(e.target.value)}>
-            {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
-        </label>
-      </div>
+      <PageHeader
+        title="Park-Vergleich"
+        actions={<ExportMenu items={exports} />}
+      >
+        <BarSelect label="Zeitraum (UTC-Tage)" value={range.value} onChange={setRange} options={RANGES} />
+      </PageHeader>
       {body}
     </>
   );

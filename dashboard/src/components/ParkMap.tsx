@@ -12,7 +12,7 @@ import { LayersControl, MapContainer, Marker, Popup, ScaleControl, TileLayer, us
 
 import type { Turbine } from "@/lib/api";
 import { fmtCoordinates, fmtPct } from "@/lib/format";
-import { LIGHT } from "@/lib/labels";
+import { LIGHT, lightText } from "@/lib/labels";
 
 const SATELLITE_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -39,7 +39,7 @@ function markerIcon(turbine: Turbine, selected: boolean) {
   const light = turbine.traffic_light;
   return L.divIcon({
     className: "map-marker-host",
-    html: `<div class="map-marker tone-${light}${selected ? " selected" : ""}"><span class="map-marker-dot"></span><span class="map-marker-text"><strong>${escapeHtml(turbine.name)}</strong> ${escapeHtml(LIGHT[light].short)}</span></div>`,
+    html: `<div class="map-marker tone-${light}${selected ? " selected" : ""}"><span class="map-marker-dot"></span><span class="map-marker-text"><strong>${escapeHtml(turbine.name)}</strong> ${escapeHtml(LIGHT[light].label)}</span></div>`,
     iconSize: [0, 0],
     iconAnchor: [9, 9],
     popupAnchor: [0, -10],
@@ -154,9 +154,9 @@ export function ParkMap({ turbines, selectedId }: { turbines: Turbine[]; selecte
           key={turbine.id}
           position={[turbine.latitude, turbine.longitude]}
           icon={markerIcon(turbine, turbine.id === selectedId)}
-          title={`${turbine.name}: ${LIGHT[turbine.traffic_light].label}`}
-          alt={`${turbine.name}: ${LIGHT[turbine.traffic_light].label}`}
-          eventHandlers={{ click: () => router.replace(`/?turbine=${turbine.id}`, { scroll: false }) }}
+          title={`${turbine.name}: ${lightText(turbine.traffic_light)}`}
+          alt={`${turbine.name}: ${lightText(turbine.traffic_light)}`}
+          eventHandlers={{ click: () => router.replace(`/uebersicht?turbine=${turbine.id}`, { scroll: false }) }}
         >
           <Popup>
             <div className="map-popup">

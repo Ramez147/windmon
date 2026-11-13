@@ -3,7 +3,7 @@
 import { memo, useMemo } from "react";
 
 import { Chart } from "@/components/charts/Chart";
-import { axisStyle, legendStyle, tooltipStyle } from "@/components/charts/style";
+import { axisStyle, endLabel, legendStyle, tooltipStyle } from "@/components/charts/style";
 import type { TimeCategory, TurbineInsights } from "@/lib/api";
 import { fmtNumber, fmtPct } from "@/lib/format";
 import { categoryShares, heatCells, HOURS, insightDays, temperaturesNow } from "@/lib/insights";
@@ -13,10 +13,13 @@ import { chartColors, useTheme, type Theme } from "@/lib/theme";
 type Colors = ReturnType<typeof chartColors>;
 const dayLabel = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.`;
 
-/** Fixed colour per time category (never by rank); validated palette slots. */
+/**
+ * Fixed colour per time category (never by rank); validated palette slots. Full performance
+ * is the normal case and stays quiet, so the deviating shares stand out (M13b).
+ */
 export function categoryColor(colors: Colors, category: TimeCategory): string {
   const slot: Record<TimeCategory, string | undefined> = {
-    full_performance: colors.series[2],
+    full_performance: colors.normal,
     partial_performance: colors.series[3],
     out_of_environmental_spec: colors.series[0],
     curtailment: colors.series[6],
@@ -49,7 +52,7 @@ export const PowerGauge = memo(function PowerGauge({ insights }: { insights: Tur
           endAngle: -30,
           radius: "92%",
           center: ["50%", "58%"],
-          progress: { show: true, roundCap: true, width: 16, itemStyle: { color: colors.series[1] } },
+          progress: { show: true, roundCap: true, width: 16, itemStyle: { color: colors.series[0] } },
           axisLine: { roundCap: true, lineStyle: { width: 16, color: [[1, colors.grid]] } },
           axisTick: { show: false },
           splitLine: { show: false },
@@ -231,9 +234,9 @@ export const TemperatureTrend = memo(function TemperatureTrend({ insights }: { i
     const colors = chartColors(theme);
     return {
       animation: false,
-      legend: { top: 0, ...legendStyle(colors) },
+      // four lines, named at their end: no legend to look up (M13b)
       tooltip: { trigger: "axis", ...tooltipStyle(colors), valueFormatter: (v: number | null) => (v === null ? "–" : `${fmtNumber(v, 1)} °C`) },
-      grid: { left: 44, right: 96, top: 40, bottom: 28 },
+      grid: { left: 44, right: 96, top: 24, bottom: 28 }, // room for the line names
       xAxis: { type: "category", data: insights.daily.map((d) => dayLabel(d.day)), boundaryGap: false, ...axisStyle(colors), splitLine: { show: false } },
       yAxis: { type: "value", name: "°C", scale: true, ...axisStyle(colors) },
       series: TREND.map((t, i) => {
@@ -245,6 +248,7 @@ export const TemperatureTrend = memo(function TemperatureTrend({ insights }: { i
           symbolSize: 7,
           lineStyle: { width: 2 },
           itemStyle: { color, borderColor: colors.tooltip, borderWidth: 2 },
+          ...endLabel(colors, t.name),
           data: insights.daily.map((d) => d[t.key] ?? null),
           ...(t.limit
             ? {
@@ -252,7 +256,7 @@ export const TemperatureTrend = memo(function TemperatureTrend({ insights }: { i
                   silent: true,
                   symbol: "none",
                   lineStyle: { color, type: "dashed", width: 1 },
-                  label: { color: colors.text, position: "end", formatter: `Grenze ${t.name} ${fmtNumber(insights.limits[t.limit])} °C` },
+                  label: { color: colors.text, fontSize: 11, position: "insideStartTop", formatter: `Grenze ${t.name} ${fmtNumber(insights.limits[t.limit])} °C` },
                   data: [{ yAxis: insights.limits[t.limit] }],
                 },
               }
@@ -278,17 +282,18 @@ export const AnomalyHeatmap = memo(function AnomalyHeatmap({ insights }: { insig
         formatter: (p: { value: [number, number, number] }) =>
           `<strong>${dayLabel(days[p.value[1]] ?? "")} ${String(p.value[0]).padStart(2, "0")}:00 UTC</strong><br>${fmtNumber(p.value[2], 0)} % der Bins über der Schwelle`,
       },
-      grid: { left: 52, right: 12, top: 8, bottom: 60 },
-      xAxis: { type: "category", data: HOURS.map((h) => String(h)), name: "Stunde (UTC)", nameLocation: "middle", nameGap: 24, ...axisStyle(colors), splitLine: { show: false } },
+      // legend on top, axis title at the bottom: the two never share space (M13)
+      grid: { left: 48, right: 8, top: 34, bottom: 40 },
+      xAxis: { type: "category", data: HOURS.map((h) => String(h)), name: "Stunde (UTC)", nameLocation: "middle", nameGap: 26, ...axisStyle(colors), axisLabel: { color: colors.text, interval: 2 }, splitLine: { show: false } },
       yAxis: { type: "category", data: days.map(dayLabel), inverse: true, ...axisStyle(colors), splitLine: { show: false } },
       visualMap: {
         type: "continuous",
         min: 0,
         max: 100,
         orient: "horizontal",
-        left: "center",
-        bottom: 0,
-        itemHeight: 140,
+        right: 8,
+        top: 0,
+        itemHeight: 120,
         itemWidth: 10,
         text: ["100 %", "0 %"],
         textStyle: { color: colors.text },

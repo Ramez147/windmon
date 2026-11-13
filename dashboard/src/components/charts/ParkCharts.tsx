@@ -3,7 +3,7 @@
 import { memo, useMemo } from "react";
 
 import { Chart } from "@/components/charts/Chart";
-import { axisStyle, legendStyle, seriesColor, tooltipStyle } from "@/components/charts/style";
+import { axisStyle, endLabel, legendStyle, seriesColor, tooltipStyle } from "@/components/charts/style";
 import type { ParkDaily } from "@/lib/api";
 import { fmtNumber, fmtPct } from "@/lib/format";
 import { deviationCells, type TurbineTotals } from "@/lib/measurements";
@@ -128,11 +128,13 @@ export const DailyEnergyLines = memo(function DailyEnergyLines({ park, days }: {
   const { theme } = useTheme();
   const option = useMemo(() => {
     const colors = chartColors(theme);
+    // up to four lines are named at their end; more need a legend (M13b)
+    const direct = park.turbines.length <= 4;
     return {
       animation: false,
-      legend: { top: 0, type: "scroll", ...legendStyle(colors) },
+      ...(direct ? {} : { legend: { top: 0, type: "scroll", ...legendStyle(colors) } }),
       tooltip: { trigger: "axis", ...tooltipStyle(colors), valueFormatter: (v: number) => `${fmtNumber(v, 1)} MWh` },
-      grid: { left: 56, right: 16, top: 36, bottom: 28 },
+      grid: { left: 56, right: direct ? 72 : 16, top: direct ? 16 : 36, bottom: 28 },
       xAxis: { type: "category", data: days.map(dayLabel), boundaryGap: false, ...axisStyle(colors), splitLine: { show: false } },
       yAxis: { type: "value", name: "MWh", min: 0, ...axisStyle(colors) },
       series: park.turbines.map((turbine, i) => {
@@ -143,6 +145,7 @@ export const DailyEnergyLines = memo(function DailyEnergyLines({ park, days }: {
           symbolSize: 8,
           lineStyle: { width: 2 },
           itemStyle: { color: seriesColor(colors, i), borderColor: colors.tooltip, borderWidth: 2 },
+          ...(direct ? endLabel(colors, turbine.name) : {}),
           data: days.map((day) => {
             const value = byDay.get(day);
             return value === undefined ? null : mwh(value);

@@ -4,11 +4,13 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import type { EventDetail, EventPage, PipelineStatus, TelemetryPage, TurbineList } from "../../src/lib/api";
 
+import { signIn } from "./auth";
+
 test.describe.configure({ mode: "serial" });
 
 const SHOTS = "test-results/screenshots";
 const PAGES = [
-  { path: "/", name: "uebersicht", heading: "Übersicht" },
+  { path: "/uebersicht", name: "uebersicht", heading: "Übersicht" },
   { path: "/power-curve", name: "power-curve", heading: "Power Curve" },
   { path: "/events", name: "events", heading: "Events & Diagnose" },
   { path: "/pipeline", name: "pipeline", heading: "Pipeline" },
@@ -94,9 +96,15 @@ test("(d) the storm creates no event", async ({ request }) => {
   expect(during).toEqual([]);
 });
 
-test("overview shows four turbines", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".park-turbine")).toHaveCount(4);
+// every page below needs the shared demo sign-in (M14); the API calls above do not
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test("overview lists every turbine", async ({ page, request }) => {
+  const turbines = await get<TurbineList>(request, "/turbines");
+  await page.goto("/uebersicht");
+  await expect(page.getByRole("region", { name: "Alle Turbinen" }).locator("tbody tr")).toHaveCount(turbines.items.length);
 });
 
 test("events page lists an event with diagnosis text", async ({ page }) => {
