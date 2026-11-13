@@ -16,7 +16,7 @@ import {
 } from "@/components/charts/CockpitCharts";
 import { NacelleView } from "@/components/charts/NacelleView";
 import { rangeStart } from "@/components/ParkView";
-import { EmptyState, ErrorState, Skeleton, Tile, TimeStamp } from "@/components/ui";
+import { BarSelect, EmptyState, ErrorState, PageHeader, Skeleton, Tile, TimeStamp } from "@/components/ui";
 import type { TurbineInsights } from "@/lib/api";
 import { fmtNumber, fmtPct } from "@/lib/format";
 import { useInsights, useTurbines } from "@/lib/hooks";
@@ -154,11 +154,11 @@ function Cockpit({ insights }: { insights: TurbineInsights }) {
   const losses = insights.losses.reduce((sum, l) => sum + l.kwh, 0);
   return (
     <div className="grid">
-      <Tile title="Aktuelle Leistung" className="span-4">
+      <Tile title="Aktuelle Leistung" className="span-3">
         <PowerGauge insights={insights} />
         <PowerFacts insights={insights} />
       </Tile>
-      <Tile title="Temperaturen" className="span-4">
+      <Tile title="Temperaturen" className="span-5">
         <TemperatureBars insights={insights} />
         <TemperatureTable insights={insights} />
       </Tile>
@@ -166,9 +166,11 @@ function Cockpit({ insights }: { insights: TurbineInsights }) {
         <NacelleView insights={insights} />
       </Tile>
 
-      <Tile title="Unterleistung pro Tag" className="span-4">
-        <UnderperformanceBars insights={insights} />
-        <p className="park-note">Stunden mit gültigen Bins über der Schwelle von {fmtNumber(insights.limits.deviation_threshold_pct)} %.</p>
+      <Tile title="Zeitanteile nach IEC 61400-26" className="span-4">
+        <div className="donut-row">
+          <IecDonut insights={insights} />
+          <CategoryLegend insights={insights} />
+        </div>
       </Tile>
       <Tile title="Energieverluste nach Ursache" className="span-4">
         {insights.losses.length ? (
@@ -181,20 +183,18 @@ function Cockpit({ insights }: { insights: TurbineInsights }) {
           <EmptyState>Keine Energieverluste im Zeitraum.</EmptyState>
         )}
       </Tile>
-      <Tile title="Zeitanteile nach IEC 61400-26" className="span-4">
-        <div className="donut-row">
-          <IecDonut insights={insights} />
-          <CategoryLegend insights={insights} />
-        </div>
+      <Tile title="Unterleistungs-Heatmap" className="span-4">
+        <AnomalyHeatmap insights={insights} />
+        <p className="park-note">Anteil der bewertbaren Bins über der Schwelle je Stunde. Leere Felder: nicht bewertbar.</p>
       </Tile>
 
       <Tile title="Temperaturverläufe (Tagesmittel)" className="span-8">
         <TemperatureTrend insights={insights} />
         <DailyTable insights={insights} />
       </Tile>
-      <Tile title="Unterleistungs-Heatmap" className="span-4">
-        <AnomalyHeatmap insights={insights} />
-        <p className="park-note">Anteil der bewertbaren Bins über der Schwelle je Stunde. Leere Felder: nicht bewertbar.</p>
+      <Tile title="Unterleistung pro Tag" className="span-4">
+        <UnderperformanceBars insights={insights} />
+        <p className="park-note">Stunden mit gültigen Bins über der Schwelle von {fmtNumber(insights.limits.deviation_threshold_pct)} %.</p>
       </Tile>
     </div>
   );
@@ -218,38 +218,28 @@ export function CockpitView() {
     [params, pathname, router],
   );
 
-  if (turbines.error) {
-    return <Tile title="Anlagen-Cockpit"><ErrorState message={turbines.error.message} onRetry={() => void turbines.mutate()} /></Tile>;
-  }
-  if (turbines.isLoading || !turbines.data) {
-    return <Tile title="Anlagen-Cockpit"><Skeleton height={420} /></Tile>;
-  }
-  if (!turbine) {
-    return <Tile title="Anlagen-Cockpit"><EmptyState>Noch keine Turbinen vorhanden.</EmptyState></Tile>;
-  }
-
   let body;
-  if (insights.error) body = <Tile title="Anlagen-Cockpit"><ErrorState message={insights.error.message} onRetry={() => void insights.mutate()} /></Tile>;
+  if (turbines.error) body = <Tile title="Anlagen-Cockpit"><ErrorState message={turbines.error.message} onRetry={() => void turbines.mutate()} /></Tile>;
+  else if (turbines.isLoading || !turbines.data) body = <Tile title="Anlagen-Cockpit"><Skeleton height={420} /></Tile>;
+  else if (!turbine) body = <Tile title="Anlagen-Cockpit"><EmptyState>Noch keine Turbinen vorhanden.</EmptyState></Tile>;
+  else if (insights.error) body = <Tile title="Anlagen-Cockpit"><ErrorState message={insights.error.message} onRetry={() => void insights.mutate()} /></Tile>;
   else if (insights.isLoading || !insights.data) body = <Tile title="Anlagen-Cockpit"><Skeleton height={420} /></Tile>;
   else body = <Cockpit insights={insights.data} />;
 
   return (
     <>
-      <div className="filters">
-        <label className="field">
-          Turbine
-          <select value={turbine.id} onChange={(e) => setParam("turbine", e.target.value)}>
-            {turbines.data.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          Zeitraum (UTC-Tage)
-          <select value={range.value} onChange={(e) => setParam("range", e.target.value)}>
-            {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
-        </label>
-        <Link className="filters-link" href={`/measurements?turbine=${turbine.id}`}>Messwerte dieser Turbine</Link>
-      </div>
+      <PageHeader
+        title="Anlagen-Cockpit"
+        lead="Leistung, Temperaturen, Komponentenzustand und Energieverluste einer einzelnen Turbine."
+        actions={turbine ? <Link className="bar-link" href={`/measurements?turbine=${turbine.id}`}>Messwerte dieser Turbine</Link> : null}
+      >
+        {turbines.data && turbine ? (
+          <>
+            <BarSelect label="Turbine" value={turbine.id} onChange={(v) => setParam("turbine", v)} options={turbines.data.items.map((t) => ({ value: t.id, label: t.name }))} />
+            <BarSelect label="Zeitraum (UTC-Tage)" value={range.value} onChange={(v) => setParam("range", v)} options={RANGES} />
+          </>
+        ) : null}
+      </PageHeader>
       {body}
     </>
   );

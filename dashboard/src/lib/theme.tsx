@@ -36,10 +36,11 @@ export function useTheme() {
 export function chartColors(theme: Theme) {
   return theme === "dark"
     ? {
-        text: "#8e9aab",
-        strong: "#e6ebf1",
-        grid: "#222b37",
-        tooltip: "#171e27",
+        text: "#8b97a8",
+        strong: "#e7ecf3",
+        grid: "#1f2838",
+        tooltip: "#161f30",
+        surface: "#0f1623",
         accent: "#5aa2ff",
         points: "#5aa2ff",
         below: "#f0716b",
@@ -47,7 +48,7 @@ export function chartColors(theme: Theme) {
         green: "#3ecf8e",
         yellow: "#f2c94c",
         red: "#f0716b",
-        // validated (dataviz validator) against the tile surface #11161d
+        // validated (dataviz validator) against the tile surface #0f1623
         series: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"],
         windClasses: ["#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6"],
         diverging: ["#3987e5", "#383835", "#e66767"],
@@ -58,6 +59,7 @@ export function chartColors(theme: Theme) {
         strong: "#111827",
         grid: "#e2e7ee",
         tooltip: "#ffffff",
+        surface: "#ffffff",
         accent: "#1f6feb",
         points: "#1f6feb",
         below: "#c4302b",

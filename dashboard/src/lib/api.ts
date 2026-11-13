@@ -57,7 +57,12 @@ export async function apiGet<T>(path: string, timeoutMs: number): Promise<T> {
   if (!response.ok) {
     throw new ApiError(`Das Backend antwortet mit Fehler ${response.status}.`, response.status);
   }
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    // the timeout can also hit while the body is still being read
+    throw new ApiError(`Das Backend hat nicht innerhalb von ${timeoutMs / 1000} s geantwortet.`);
+  }
 }
 
 /** FastAPI error body → short text: a string detail as is, validation errors joined. */
@@ -122,4 +127,15 @@ export function query(params: Record<string, string | number | null | undefined>
   }
   const text = search.toString();
   return text ? `?${text}` : "";
+}
+
+/** Event list plus the diagnosis of each event, a few requests at a time (exports, M13). */
+export async function withDiagnoses(events: EventSummary[], timeoutMs: number): Promise<(EventSummary & { diagnoses: EventDetail["diagnoses"] })[]> {
+  const result: (EventSummary & { diagnoses: EventDetail["diagnoses"] })[] = [];
+  for (let i = 0; i < events.length; i += 6) {
+    const batch = events.slice(i, i + 6);
+    const details = await Promise.all(batch.map((e) => apiGet<EventDetail>(`/events/${e.id}`, timeoutMs)));
+    details.forEach((detail, k) => result.push({ ...batch[k]!, diagnoses: detail.diagnoses }));
+  }
+  return result;
 }

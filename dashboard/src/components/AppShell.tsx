@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BarChart3, Fan, Gauge, LineChart, ListPlus, Moon, Siren, Sun, Waves, Wind } from "lucide-react";
+import { Activity, BarChart3, Fan, FileText, Gauge, LineChart, ListPlus, Moon, Siren, Sun, Waves, Wind } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/measurements", label: "Messwerte", icon: Waves },
   { href: "/park", label: "Park-Vergleich", icon: BarChart3 },
   { href: "/events", label: "Events & Diagnose", icon: Siren },
+  { href: "/reports", label: "Berichte & Export", icon: FileText },
   { href: "/pipeline", label: "Pipeline", icon: Activity },
   { href: "/turbines", label: "Turbinen", icon: ListPlus },
 ];

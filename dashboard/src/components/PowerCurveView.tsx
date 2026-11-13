@@ -4,9 +4,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
 import { isBelowTolerance, PowerCurveChart } from "@/components/charts/PowerCurveChart";
-import { EmptyState, ErrorState, Skeleton, Tile } from "@/components/ui";
+import { saveChart } from "@/components/charts/registry";
+import { ExportMenu } from "@/components/ExportMenu";
+import { BarSelect, EmptyState, ErrorState, Num, PageHeader, Skeleton, Tile } from "@/components/ui";
 import type { FilterReason, PowerCurve, Turbine } from "@/lib/api";
 import { useConfig } from "@/lib/config";
+import { download, exportName, MIME, toCsv } from "@/lib/export";
+import { powerCurveColumns } from "@/lib/export-columns";
 import { fmtNumber, fmtPct } from "@/lib/format";
 import { usePowerCurve, useTurbines } from "@/lib/hooks";
 import { FILTER_REASON } from "@/lib/labels";
@@ -79,7 +83,7 @@ function Figures({ stats, band }: { stats: ReturnType<typeof binStats>; band: nu
       <dl className="stat-list">
         <div className="stat">
           <dt>10-Minuten-Werte</dt>
-          <dd>{fmtNumber(stats.total)}</dd>
+          <dd><Num value={fmtNumber(stats.total)} unit="Bins" /></dd>
           <div className="meter" aria-hidden="true">
             <span style={{ width: `${share(stats.valid - stats.below, stats.total)}%`, background: "var(--accent)" }} />
             <span style={{ width: `${share(stats.below, stats.total)}%`, background: "var(--red)" }} />
@@ -120,23 +124,16 @@ function Figures({ stats, band }: { stats: ReturnType<typeof binStats>; band: nu
   );
 }
 
-function Curve({ turbine, from }: { turbine: Turbine; from: string | null }) {
+function Curve({ turbine, curve }: { turbine: Turbine; curve: PowerCurve }) {
   const { deviationThresholdPct: band } = useConfig();
-  const { data, error, isLoading, mutate } = usePowerCurve(turbine.id, from);
-  const stats = useMemo(() => (data ? binStats(data, band) : null), [data, band]);
-  if (error) {
-    return <Tile title="Kennlinie"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
-  }
-  if (isLoading || !data || !stats) {
-    return <Tile title="Kennlinie"><Skeleton height={500} /></Tile>;
-  }
+  const stats = useMemo(() => binStats(curve, band), [curve, band]);
   return (
     <div className="pc-layout">
       <Tile title={`Leistungskennlinie ${turbine.name}`}>
         <Legend stats={stats} band={band} />
-        {data.points.length ? null : <EmptyState>Für diesen Zeitraum liegen noch keine 10-Minuten-Werte vor.</EmptyState>}
-        <PowerCurveChart curve={data} />
-        {data.truncated ? <p className="park-note">Ältere Bins wurden ausgeblendet.</p> : null}
+        {curve.points.length ? null : <EmptyState>Für diesen Zeitraum liegen noch keine 10-Minuten-Werte vor.</EmptyState>}
+        <PowerCurveChart curve={curve} />
+        {curve.truncated ? <p className="park-note">Ältere Bins wurden ausgeblendet.</p> : null}
       </Tile>
       <Tile title="Auswertung">
         <Figures stats={stats} band={band} />
@@ -149,7 +146,12 @@ export function PowerCurveView() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { deviationThresholdPct: band } = useConfig();
   const { data, error, isLoading, mutate } = useTurbines();
+  const turbine = data?.items.find((t) => t.id === params.get("turbine")) ?? data?.items[0];
+  const range = RANGES.find((r) => r.value === params.get("range")) ?? RANGES[2]!;
+  const from = periodStart(turbine, range.days);
+  const curve = usePowerCurve(turbine?.id ?? null, from);
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -160,36 +162,53 @@ export function PowerCurveView() {
     [params, pathname, router],
   );
 
-  if (error) {
-    return <Tile title="Power Curve"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
-  }
-  if (isLoading || !data) {
-    return <Tile title="Power Curve"><Skeleton height={420} /></Tile>;
-  }
-  if (data.items.length === 0) {
-    return <Tile title="Power Curve"><EmptyState>Noch keine Turbinen vorhanden.</EmptyState></Tile>;
-  }
+  const points = curve.data?.points ?? [];
+  const name = (content: string, ext: string) =>
+    exportName({ content, turbine: turbine?.name, from: from ?? points[0]?.timestamp, to: points[points.length - 1]?.timestamp, ext });
+  const none = !turbine || !points.length;
+  const exports = [
+    {
+      label: "Kennlinien-Auswertung (CSV)",
+      hint: "Ist, Soll, Abweichung, Bewertung und Filtergrund je 10-Min-Bin",
+      disabled: none,
+      run: () =>
+        download(
+          name("kennlinie", "csv"),
+          toCsv(points, powerCurveColumns((p) => isBelowTolerance(p, band))),
+          MIME.csv,
+        ),
+    },
+    {
+      label: "Diagramm als PNG",
+      hint: "Momentaufnahme der Kennlinie",
+      disabled: none,
+      run: () => saveChart("power-curve", "png", name("kennlinie", "png")),
+    },
+  ];
 
-  const turbine = data.items.find((t) => t.id === params.get("turbine")) ?? data.items[0];
-  const range = RANGES.find((r) => r.value === params.get("range")) ?? RANGES[2];
+  let body;
+  if (error) body = <Tile title="Power Curve"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
+  else if (isLoading || !data) body = <Tile title="Power Curve"><Skeleton height={420} /></Tile>;
+  else if (!turbine) body = <Tile title="Power Curve"><EmptyState>Noch keine Turbinen vorhanden.</EmptyState></Tile>;
+  else if (curve.error) body = <Tile title="Kennlinie"><ErrorState message={curve.error.message} onRetry={() => void curve.mutate()} /></Tile>;
+  else if (curve.isLoading || !curve.data) body = <Tile title="Kennlinie"><Skeleton height={500} /></Tile>;
+  else body = <Curve turbine={turbine} curve={curve.data} />;
 
   return (
     <>
-      <div className="filters">
-        <label className="field">
-          Turbine
-          <select value={turbine?.id} onChange={(e) => setParam("turbine", e.target.value)}>
-            {data.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          Zeitraum
-          <select value={range?.value} onChange={(e) => setParam("range", e.target.value)}>
-            {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
-        </label>
-      </div>
-      {turbine ? <Curve turbine={turbine} from={periodStart(turbine, range?.days ?? null)} /> : null}
+      <PageHeader
+        title="Power Curve"
+        lead="Gemessene Leistung gegen die Soll-Kennlinie. Werte unterhalb der Toleranz zählen als Unterleistung."
+        actions={<ExportMenu items={exports} />}
+      >
+        {data && turbine ? (
+          <>
+            <BarSelect label="Turbine" value={turbine.id} onChange={(v) => setParam("turbine", v)} options={data.items.map((t) => ({ value: t.id, label: t.name }))} />
+            <BarSelect label="Zeitraum" value={range.value} onChange={(v) => setParam("range", v)} options={RANGES} />
+          </>
+        ) : null}
+      </PageHeader>
+      {body}
     </>
   );
 }

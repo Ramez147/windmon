@@ -1,11 +1,11 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CircleHelp, Inbox, OctagonAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Inbox, OctagonAlert, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { TrafficLight } from "@/lib/api";
+import type { Severity, TrafficLight } from "@/lib/api";
 import { fmtTime, fmtUtc } from "@/lib/format";
-import { LIGHT } from "@/lib/labels";
+import { LIGHT, SEVERITY } from "@/lib/labels";
 
 export function Tile({
   title,
@@ -29,12 +29,74 @@ export function Tile({
   );
 }
 
+/**
+ * Sticky page bar (M13): title on the left, filters in the middle, actions (export) on the
+ * right. The lead text scrolls away with the page; the bar stays.
+ */
+export function PageHeader({
+  title,
+  lead,
+  actions,
+  children,
+}: {
+  title: string;
+  lead?: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <header className="page-bar">
+        <h1 className="page-title">{title}</h1>
+        {children ? <div className="page-bar-filters">{children}</div> : null}
+        {actions ? <div className="page-bar-actions">{actions}</div> : null}
+      </header>
+      {lead ? <p className="page-lead">{lead}</p> : null}
+    </>
+  );
+}
+
+/** Compact select for the page bar. */
+export function BarSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <label className="bar-field">
+      <span>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Number with its unit set smaller and muted right behind it. */
+export function Num({ value, unit }: { value: ReactNode; unit?: string }) {
+  return (
+    <span className="num-value">
+      {value}
+      {unit ? <span className="unit">{unit}</span> : null}
+    </span>
+  );
+}
+
 export function Kpi({ value, unit, label }: { value: ReactNode; unit?: string; label: string }) {
   return (
     <div>
       <div className="kpi-value">
-        {value}
-        {unit ? <span className="kpi-unit">{unit}</span> : null}
+        <Num value={value} unit={unit} />
       </div>
       <div className="kpi-label">{label}</div>
     </div>
@@ -54,15 +116,28 @@ const LIGHT_ICON = {
   green: CheckCircle2,
   yellow: AlertTriangle,
   red: OctagonAlert,
-  grey: CircleHelp,
+  grey: WifiOff,
 };
 
-/** Traffic light: colour plus icon plus text, never colour alone. */
+/** Traffic light: colour plus icon plus word, never colour alone; the detail as tooltip. */
 export function LightBadge({ light }: { light: TrafficLight }) {
   const Icon = LIGHT_ICON[light];
   return (
-    <span className={`badge tone-${light}`}>
+    <span className={`badge tone-${light}`} title={LIGHT[light].detail}>
       <Icon size={13} aria-hidden="true" /> {LIGHT[light].label}
+      <span className="sr-only">: {LIGHT[light].detail}</span>
+    </span>
+  );
+}
+
+/** Event severity in the same visual language: low = Warnung (yellow), else Kritisch (red). */
+export function SeverityBadge({ severity, prefix = "" }: { severity: Severity; prefix?: string }) {
+  const light = severity === "low" ? "yellow" : "red";
+  const Icon = LIGHT_ICON[light];
+  return (
+    <span className={`badge tone-${light}`}>
+      <Icon size={13} aria-hidden="true" /> {prefix}
+      {SEVERITY[severity]}
     </span>
   );
 }

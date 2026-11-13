@@ -4,9 +4,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
 import { MeasurementsChart } from "@/components/charts/MeasurementsChart";
+import { saveChart } from "@/components/charts/registry";
 import { WindRose } from "@/components/charts/WindRose";
-import { EmptyState, ErrorState, Skeleton, Tile } from "@/components/ui";
-import type { TelemetryBin, Turbine } from "@/lib/api";
+import { ExportMenu } from "@/components/ExportMenu";
+import { BarSelect, EmptyState, ErrorState, PageHeader, Skeleton, Tile } from "@/components/ui";
+import type { TelemetryBin, TelemetryPage, Turbine } from "@/lib/api";
+import { download, exportName, MIME, toCsv } from "@/lib/export";
+import { TELEMETRY_COLUMNS } from "@/lib/export-columns";
 import { fmtNumber } from "@/lib/format";
 import { useTelemetry, useTurbines } from "@/lib/hooks";
 import { quantityStats, WIND_CLASSES, windClassLabel, windRose, COMPASS } from "@/lib/measurements";
@@ -27,28 +31,26 @@ const value = (v: number | null, digits: number) => (v === null ? "–" : fmtNum
 function StatsTable({ bins }: { bins: TelemetryBin[] }) {
   const stats = useMemo(() => quantityStats(bins), [bins]);
   return (
-    <div className="table-wrap" tabIndex={0} role="region" aria-label="Kennwerte, horizontal scrollbar">
+    <div className="table-wrap table-compact" tabIndex={0} role="region" aria-label="Kennwerte, horizontal scrollbar">
       <table>
         <caption className="sr-only">Minimum, Mittelwert und Maximum je Messgröße im gewählten Zeitraum</caption>
         <thead>
           <tr>
             <th scope="col">Messgröße</th>
-            <th scope="col">Einheit</th>
-            <th scope="col">Minimum</th>
-            <th scope="col">Mittelwert</th>
-            <th scope="col">Maximum</th>
-            <th scope="col">Bins mit Wert</th>
+            <th scope="col" className="num">Min</th>
+            <th scope="col" className="num">Mittel</th>
+            <th scope="col" className="num">Max</th>
           </tr>
         </thead>
         <tbody>
           {stats.map(({ quantity, count, min, mean, max }) => (
-            <tr key={quantity.key}>
-              <th scope="row">{quantity.label}</th>
-              <td>{quantity.unit}</td>
-              <td>{value(min, quantity.digits)}</td>
-              <td>{value(mean, quantity.digits)}</td>
-              <td>{value(max, quantity.digits)}</td>
-              <td>{fmtNumber(count)}</td>
+            <tr key={quantity.key} title={`${fmtNumber(count)} Bins mit Wert`}>
+              <th scope="row">
+                {quantity.label} <span className="unit">{quantity.unit}</span>
+              </th>
+              <td className="num">{value(min, quantity.digits)}</td>
+              <td className="num">{value(mean, quantity.digits)}</td>
+              <td className="num">{value(max, quantity.digits)}</td>
             </tr>
           ))}
         </tbody>
@@ -84,43 +86,72 @@ function RoseTable({ shares }: { shares: number[][] }) {
   );
 }
 
-function Measurements({ turbine, from }: { turbine: Turbine; from: string | null }) {
-  const { data, error, isLoading, mutate } = useTelemetry(turbine.id, from, null);
-  const rose = useMemo(() => windRose(data?.items ?? []), [data]);
-
-  if (error) {
-    return <Tile title="Messwerte"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
-  }
-  if (isLoading || !data) {
-    return <Tile title="Messwerte"><Skeleton height={600} /></Tile>;
-  }
-  if (!data.items.length) {
+function Measurements({ turbine, page }: { turbine: Turbine; page: TelemetryPage }) {
+  const rose = useMemo(() => windRose(page.items), [page]);
+  if (!page.items.length) {
     return <Tile title="Messwerte"><EmptyState>Für diesen Zeitraum liegen noch keine 10-Minuten-Werte vor.</EmptyState></Tile>;
   }
   return (
-    <div className="grid">
-      <Tile title={`Zeitreihen ${turbine.name}`} className="span-12">
+    <div className="measure-layout">
+      <Tile title={`Zeitreihen ${turbine.name}`}>
         <p className="park-note first">
           Mausrad oder Schieberegler zoomen alle Diagramme gemeinsam. Graue Rauten sind gefilterte Bins.
         </p>
-        <MeasurementsChart bins={data.items} />
-        {data.total > data.items.length ? <p className="park-note">Nur die ersten {fmtNumber(data.items.length)} von {fmtNumber(data.total)} Bins werden gezeigt.</p> : null}
+        <MeasurementsChart bins={page.items} />
+        {page.total > page.items.length ? <p className="park-note">Nur die ersten {fmtNumber(page.items.length)} von {fmtNumber(page.total)} Bins werden gezeigt.</p> : null}
       </Tile>
-      <Tile title="Windrose" className="span-6">
-        {rose.counted ? (
-          <>
-            <WindRose shares={rose.shares} counted={rose.counted} />
-            <RoseTable shares={rose.shares} />
-          </>
-        ) : (
-          <EmptyState>Keine Windrichtung in diesem Zeitraum gemessen.</EmptyState>
-        )}
-      </Tile>
-      <Tile title="Kennwerte" className="span-6">
-        <StatsTable bins={data.items} />
-      </Tile>
+      <aside className="measure-side" aria-label="Windrose und Kennwerte">
+        <Tile title="Windrose">
+          {rose.counted ? (
+            <>
+              <WindRose shares={rose.shares} counted={rose.counted} />
+              <RoseTable shares={rose.shares} />
+            </>
+          ) : (
+            <EmptyState>Keine Windrichtung in diesem Zeitraum gemessen.</EmptyState>
+          )}
+        </Tile>
+        <Tile title="Kennwerte">
+          <StatsTable bins={page.items} />
+        </Tile>
+      </aside>
     </div>
   );
+}
+
+const TITLE = "Messwerte";
+const LEAD = "Zeitreihen der 10-Minuten-Werte, Windrose und Kennwerte einer Turbine.";
+
+function exportItems(turbine: Turbine | undefined, page: TelemetryPage | undefined, from: string | null) {
+  const bins = page?.items ?? [];
+  const to = bins.length ? bins[bins.length - 1]!.timestamp : null;
+  const name = (content: string, ext: string) => exportName({ content, turbine: turbine?.name, from: from ?? bins[0]?.timestamp, to, ext });
+  const none = !turbine || !bins.length;
+  return [
+    {
+      label: "CSV (10-Min-Bins)",
+      hint: "Gewählter Zeitraum, Excel-tauglich (Semikolon, Dezimalkomma)",
+      disabled: none,
+      run: () => download(name("messwerte", "csv"), toCsv(bins, TELEMETRY_COLUMNS), MIME.csv),
+    },
+    {
+      label: "JSON (10-Min-Bins inkl. Statusflags)",
+      hint: "Alle Felder der API, mit Statusflag und Filtergrund",
+      disabled: none,
+      run: () =>
+        download(
+          name("messwerte", "json"),
+          JSON.stringify(
+            { turbine: { id: turbine?.id, name: turbine?.name }, from, exported_at: new Date().toISOString(), total: page?.total, bins },
+            null,
+            2,
+          ),
+          MIME.json,
+        ),
+    },
+    { label: "Windrose als PNG", hint: "Bild in doppelter Auflösung", disabled: none, run: () => saveChart("wind-rose", "png", name("windrose", "png")) },
+    { label: "Windrose als SVG", hint: "Vektorgrafik für Berichte", disabled: none, run: () => saveChart("wind-rose", "svg", name("windrose", "svg")) },
+  ];
 }
 
 export function MeasurementsView() {
@@ -128,6 +159,10 @@ export function MeasurementsView() {
   const router = useRouter();
   const pathname = usePathname();
   const { data, error, isLoading, mutate } = useTurbines();
+  const turbine = data?.items.find((t) => t.id === params.get("turbine")) ?? data?.items[0];
+  const range = RANGES.find((r) => r.value === params.get("range")) ?? RANGES[0]!;
+  const from = turbine ? periodStart(turbine, range.days) : null;
+  const telemetry = useTelemetry(turbine?.id ?? null, from, null);
 
   const setParam = useCallback(
     (key: string, val: string) => {
@@ -138,35 +173,33 @@ export function MeasurementsView() {
     [params, pathname, router],
   );
 
-  if (error) {
-    return <Tile title="Messwerte"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
-  }
-  if (isLoading || !data) {
-    return <Tile title="Messwerte"><Skeleton height={600} /></Tile>;
-  }
-  const turbine = data.items.find((t) => t.id === params.get("turbine")) ?? data.items[0];
-  if (!turbine) {
-    return <Tile title="Messwerte"><EmptyState>Noch keine Turbinen vorhanden.</EmptyState></Tile>;
-  }
-  const range = RANGES.find((r) => r.value === params.get("range")) ?? RANGES[0]!;
+  const header = (
+    <PageHeader
+      title={TITLE}
+      lead={LEAD}
+      actions={<ExportMenu items={exportItems(turbine, telemetry.data, from)} />}
+    >
+      {data && turbine ? (
+        <>
+          <BarSelect label="Turbine" value={turbine.id} onChange={(v) => setParam("turbine", v)} options={data.items.map((t) => ({ value: t.id, label: t.name }))} />
+          <BarSelect label="Zeitraum" value={range.value} onChange={(v) => setParam("range", v)} options={RANGES} />
+        </>
+      ) : null}
+    </PageHeader>
+  );
+
+  let body;
+  if (error) body = <Tile title="Messwerte"><ErrorState message={error.message} onRetry={() => void mutate()} /></Tile>;
+  else if (isLoading || !data) body = <Tile title="Messwerte"><Skeleton height={600} /></Tile>;
+  else if (!turbine) body = <Tile title="Messwerte"><EmptyState>Noch keine Turbinen vorhanden.</EmptyState></Tile>;
+  else if (telemetry.error) body = <Tile title="Messwerte"><ErrorState message={telemetry.error.message} onRetry={() => void telemetry.mutate()} /></Tile>;
+  else if (telemetry.isLoading || !telemetry.data) body = <Tile title="Messwerte"><Skeleton height={600} /></Tile>;
+  else body = <Measurements turbine={turbine} page={telemetry.data} />;
 
   return (
     <>
-      <div className="filters">
-        <label className="field">
-          Turbine
-          <select value={turbine.id} onChange={(e) => setParam("turbine", e.target.value)}>
-            {data.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          Zeitraum
-          <select value={range.value} onChange={(e) => setParam("range", e.target.value)}>
-            {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
-        </label>
-      </div>
-      <Measurements turbine={turbine} from={periodStart(turbine, range.days)} />
+      {header}
+      {body}
     </>
   );
 }

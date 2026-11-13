@@ -233,7 +233,7 @@ export const TemperatureTrend = memo(function TemperatureTrend({ insights }: { i
       animation: false,
       legend: { top: 0, ...legendStyle(colors) },
       tooltip: { trigger: "axis", ...tooltipStyle(colors), valueFormatter: (v: number | null) => (v === null ? "–" : `${fmtNumber(v, 1)} °C`) },
-      grid: { left: 44, right: 96, top: 40, bottom: 28 },
+      grid: { left: 44, right: 150, top: 40, bottom: 28 }, // room for "Grenze Hauptlager 60 °C"
       xAxis: { type: "category", data: insights.daily.map((d) => dayLabel(d.day)), boundaryGap: false, ...axisStyle(colors), splitLine: { show: false } },
       yAxis: { type: "value", name: "°C", scale: true, ...axisStyle(colors) },
       series: TREND.map((t, i) => {
@@ -278,17 +278,18 @@ export const AnomalyHeatmap = memo(function AnomalyHeatmap({ insights }: { insig
         formatter: (p: { value: [number, number, number] }) =>
           `<strong>${dayLabel(days[p.value[1]] ?? "")} ${String(p.value[0]).padStart(2, "0")}:00 UTC</strong><br>${fmtNumber(p.value[2], 0)} % der Bins über der Schwelle`,
       },
-      grid: { left: 52, right: 12, top: 8, bottom: 60 },
-      xAxis: { type: "category", data: HOURS.map((h) => String(h)), name: "Stunde (UTC)", nameLocation: "middle", nameGap: 24, ...axisStyle(colors), splitLine: { show: false } },
+      // legend on top, axis title at the bottom: the two never share space (M13)
+      grid: { left: 48, right: 8, top: 34, bottom: 40 },
+      xAxis: { type: "category", data: HOURS.map((h) => String(h)), name: "Stunde (UTC)", nameLocation: "middle", nameGap: 26, ...axisStyle(colors), axisLabel: { color: colors.text, interval: 2 }, splitLine: { show: false } },
       yAxis: { type: "category", data: days.map(dayLabel), inverse: true, ...axisStyle(colors), splitLine: { show: false } },
       visualMap: {
         type: "continuous",
         min: 0,
         max: 100,
         orient: "horizontal",
-        left: "center",
-        bottom: 0,
-        itemHeight: 140,
+        right: 8,
+        top: 0,
+        itemHeight: 120,
         itemWidth: 10,
         text: ["100 %", "0 %"],
         textStyle: { color: colors.text },

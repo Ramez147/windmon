@@ -54,6 +54,7 @@ export const WindRose = memo(function WindRose({ shares, counted }: { shares: nu
     <Chart
       option={option}
       className="chart-rose"
+      exportId="wind-rose"
       label={`Windrose aus ${counted} 10-Minuten-Werten: Anteil je Richtungssektor und Windklasse in Prozent.`}
     />
   );

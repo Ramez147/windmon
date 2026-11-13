@@ -3,13 +3,14 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import type { CSSProperties } from "react";
 
 import { DeviationGauge } from "@/components/charts/DeviationGauge";
-import { EmptyState, ErrorState, Kpi, LightBadge, Skeleton, Tile, TimeStamp } from "@/components/ui";
+import { EmptyState, ErrorState, Kpi, LightBadge, SeverityBadge, Skeleton, Tile, TimeStamp } from "@/components/ui";
 import type { EventSummary, Turbine } from "@/lib/api";
 import { fmtCoordinates, fmtNumber, fmtPct } from "@/lib/format";
 import { useEvent, useTurbines } from "@/lib/hooks";
-import { LIGHT, SEVERITY } from "@/lib/labels";
+import { LIGHT, lightText, SEVERITY } from "@/lib/labels";
 import { countByLight, countOpenEvents, latestSample, meanDeviation } from "@/lib/park";
 
 // Leaflet needs the browser: load the map on the client only (M12)
@@ -34,10 +35,10 @@ function ParkPlan({ turbines, selectedId }: { turbines: Turbine[]; selectedId: s
               href={`/?turbine=${turbine.id}`}
               scroll={false}
               aria-current={turbine.id === selectedId ? "true" : undefined}
-              aria-label={`${turbine.name}: ${LIGHT[turbine.traffic_light].label}, Abweichung ${fmtPct(turbine.current_deviation_pct)}${hasPosition(turbine) ? "" : ", ohne Koordinaten"}. Details öffnen`}
+              aria-label={`${turbine.name}: ${lightText(turbine.traffic_light)}, Abweichung ${fmtPct(turbine.current_deviation_pct)}${hasPosition(turbine) ? "" : ", ohne Koordinaten"}. Details öffnen`}
             >
               <span className="plate-name">{turbine.name}</span>
-              <span className="plate-status">{LIGHT[turbine.traffic_light].short}</span>
+              <span className="plate-status">{LIGHT[turbine.traffic_light].label}</span>
               <span className="plate-dev">{fmtPct(turbine.current_deviation_pct)}</span>
             </Link>
           </li>
@@ -62,7 +63,7 @@ function AlertItem({ event }: { event: EventSummary }) {
       <Link className={`alert ${tone}`} href={`/events/${event.id}`}>
         <div className="alert-head">
           <span>{event.turbine_name}</span>
-          <span className={`badge ${tone}`}>Schwere: {SEVERITY[event.severity]}</span>
+          <SeverityBadge severity={event.severity} prefix="Schwere " />
         </div>
         <div className="alert-cause">
           {cause ?? (error ? "Ursache derzeit nicht abrufbar" : "Diagnose wird geladen …")}
@@ -78,10 +79,14 @@ function AlertItem({ event }: { event: EventSummary }) {
 function TurbineTile({ turbine }: { turbine: Turbine }) {
   const event = turbine.open_event;
   return (
-    <Tile title={turbine.name} className="span-3" menu={<LightBadge light={turbine.traffic_light} />}>
+    <Tile title={turbine.name} className="turbine-card" menu={<LightBadge light={turbine.traffic_light} />}>
       <DeviationGauge name={turbine.name} value={turbine.current_deviation_pct} />
       <div className="gauge-value">
-        <Kpi value={fmtPct(turbine.current_deviation_pct)} label="Aktuelle Abweichung" />
+        <Kpi
+          value={turbine.current_deviation_pct === null || turbine.current_deviation_pct === undefined ? "–" : fmtNumber(turbine.current_deviation_pct, 1)}
+          unit={turbine.current_deviation_pct === null || turbine.current_deviation_pct === undefined ? undefined : "%"}
+          label="Aktuelle Abweichung"
+        />
       </div>
       <div className="turbine-event">
         {event ? (
@@ -167,7 +172,7 @@ export function OverviewView() {
         <div className="notice" role="status">
           <span>
             <strong>Backfill läuft:</strong> Historische Daten werden eingespielt. Bis der Live-Betrieb
-            erreicht ist, zeigt die Ampel „Keine aktuellen Daten“.
+            erreicht ist, zeigt die Ampel „Offline“.
           </span>
         </div>
       ) : null}
@@ -179,17 +184,19 @@ export function OverviewView() {
             )}
           </div>
           <ul className="status-counts">
-            <li><span className="dot fill-green" aria-hidden="true" />Normal <strong>{counts.green}</strong></li>
-            <li><span className="dot fill-yellow" aria-hidden="true" />Leicht <strong>{counts.yellow}</strong></li>
-            <li><span className="dot fill-red" aria-hidden="true" />Deutlich <strong>{counts.red}</strong></li>
-            <li><span className="dot fill-grey" aria-hidden="true" />Keine Daten <strong>{counts.grey}</strong></li>
+            {(["green", "yellow", "red", "grey"] as const).map((light) => (
+              <li key={light} title={LIGHT[light].detail}>
+                <span className={`dot fill-${light}`} aria-hidden="true" />
+                {LIGHT[light].label} <strong>{counts[light]}</strong>
+              </li>
+            ))}
           </ul>
         </Tile>
         <Tile title="Offene Events" className="span-3">
           <Kpi value={fmtNumber(countOpenEvents(turbines))} label={`von ${turbines.length} Turbinen`} />
         </Tile>
         <Tile title="Mittlere Abweichung" className="span-3">
-          <Kpi value={fmtPct(meanDeviation(turbines))} label="letzter bewertbarer Bin je Turbine" />
+          <Kpi value={meanDeviation(turbines) === null ? "–" : fmtNumber(meanDeviation(turbines)!, 1)} unit={meanDeviation(turbines) === null ? undefined : "%"} label="letzter bewertbarer Bin je Turbine" />
         </Tile>
         <Tile title="Datenstand" className="span-3">
           <div className="kpi-time"><TimeStamp value={latestSample(turbines)} /></div>
@@ -208,7 +215,9 @@ export function OverviewView() {
         </Tile>
 
         {detail ? <TurbineDetail turbine={detail} /> : null}
-        {turbines.map((turbine) => <TurbineTile key={turbine.id} turbine={turbine} />)}
+        <div className="turbine-grid" style={{ "--count": turbines.length } as CSSProperties}>
+          {turbines.map((turbine) => <TurbineTile key={turbine.id} turbine={turbine} />)}
+        </div>
       </div>
     </>
   );

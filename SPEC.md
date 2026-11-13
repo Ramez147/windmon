@@ -362,7 +362,7 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 Greift **nur über die API** `/api/v1` zu, nicht auf die Datenbank. Einzige Schreibfunktion ist das Anlegen von Turbinen (M9). Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
 
 - **Aktualisierung:** alle `DASHBOARD_REFRESH_S` (Default 15 s) per SWR. Unveränderte Antworten zeichnen nichts neu.
-- **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT` und `SEVERITY_HIGH_PCT` kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
+- **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DASHBOARD_REPORT_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT`, `SEVERITY_HIGH_PCT`, `PARK_DAILY_MAX_DAYS` und `INSIGHTS_MAX_DAYS` kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
 - **Zustände:** Jede Seite und Kachel hat einen Lade-, Leer- und Fehlerzustand. Ist die API nicht erreichbar oder zu langsam, erscheint eine deutsche Fehlermeldung mit „Erneut versuchen“; die Seite stürzt nicht ab und erholt sich ohne Neuladen.
 - **Darstellung:** dunkles Leitstand-Design als Standard, helles Design umschaltbar (im Browser gespeichert). Ampelfarben nie allein, immer mit Text oder Symbol. WCAG-AA-Kontrast, per Tastatur bedienbar, ARIA-Beschriftungen für Tabellen, Gauges und Diagramme. Ab 360 px Breite nutzbar.
 - **Formate:** deutsche Zahlen, 24-h-Zeit in Browser-Ortszeit, UTC im Tooltip.
@@ -384,6 +384,28 @@ Seiten:
 6. **Messwerte (`/measurements`, M10):** Turbine und Zeitraum (24 h, 3 Tage, 8 Tage) in der URL. Zeitreihen der 10-Min-Bins mit gemeinsamer Zeitachse und Zoom: Wind und Leistung, Abweichung mit Schwelle `DEVIATION_THRESHOLD_PCT`, Pitch und Rotordrehzahl, Gierfehler, Generator- und Außentemperatur. Gefilterte Bins grau markiert. Dazu eine **Windrose** (12 Sektoren à 30°, Windklassen 0–4, 4–8, 8–12, 12–16, > 16 m/s, Anteil der Bins in %) und eine Tabelle der Kennwerte (Min, Mittel, Max je Größe).
 8. **Anlagen-Cockpit (`/cockpit`, M11):** Turbine und Zeitraum (3, 8, 14, 31 Tage) in der URL, Daten aus `/turbines/{id}/insights`. Kacheln: Leistungs-Tacho (aktuelle Leistung gegen Nennleistung, Wind, Rotordrehzahl, Energie im Zeitraum), aktuelle Temperaturen je Komponente gegen ihre Warngrenze, Komponenten-Schema der Gondel mit Zustand (Farbe **und** Icon/Text), Unterleistungs-Stunden je Tag, Energieverluste nach Ursache (Pareto), Zeitanteile nach IEC 61400-26 (Ring mit Verfügbarkeit in der Mitte), Temperaturverläufe (Tagesmittel mit Warngrenzen) und Heatmap Stunde × Tag des Unterleistungs-Anteils. Jede Grafik hat eine Tabellenansicht oder eine Tabelle daneben.
 7. **Park-Vergleich (`/park`, M10):** Daten aus `/park/daily`. Kennzahlen des Zeitraums (Energie, Verfügbarkeit, Ertragsverlust), Balken Ist- gegen Soll-Energie je Turbine, Verfügbarkeit je Turbine, **Heatmap** mittlere Abweichung je Turbine und UTC-Tag (leere Zellen = nicht bewertbar), Linien Tagesenergie je Turbine.
+9. **Berichte & Export (`/reports`, M13):** Betriebsbericht für einen Zeitraum, im Browser aus denselben API-Daten zusammengestellt (kein neuer Endpunkt).
+   - **Konfigurator:** Zeitraum (letzte 7 Tage, laufender Monat, letzter Monat, letztes Quartal, benutzerdefiniert, jeweils ganze UTC-Tage), Turbinen (alle oder Auswahl), Module: KPI-Zusammenfassung, Zeitanteile und Verfügbarkeit nach IEC 61400-26, Energieverluste und Abweichungen, Diagnose-Events (die 10 mit der größten Abweichung), Leistungskennlinien (Bin-Methode über die bewerteten Bins in Windklassen von 1 m/s, Mittel von Ist und Soll, kleines Diagramm).
+   - Die API begrenzt `/park/daily` und `/insights` auf `PARK_DAILY_MAX_DAYS` bzw. `INSIGHTS_MAX_DAYS`. Längere Zeiträume fragt der Bericht in Abschnitten ab und summiert Stunden und kWh; Prozentwerte werden aus den Summen neu berechnet.
+   - **Vorschau:** A4-Seite im hellen Design mit Kopf (Park, Zeitraum, Erstellzeit, Hinweis „simulierte Daten“), Kennzahlen, kompakten Tabellen und einem Feld für Prüfvermerke (geprüft von, Datum, Unterschrift, Bemerkungen).
+   - **Aktionen:** „Als PDF speichern“ öffnet den Druckdialog des Browsers mit einem Druck-Stylesheet nur für den Bericht. „Komplettpaket als ZIP“ enthält den Bericht als druckfertige HTML-Datei und je Modul eine CSV-Datei. Ein PDF erzeugt nur der Browser beim Drucken; das Dashboard bringt keinen PDF-Generator mit.
+   - Die Zeitanteile folgen den Kategorien von IEC 61400-26-1, soweit die SCADA-Daten sie hergeben (§6). Der Bericht nennt das so und behauptet keine Normkonformität.
+
+**Exporte (M13):** Jede Fachseite hat oben rechts in der Kopfleiste ein Menü „Exportieren“. Exportiert wird immer genau die aktuelle Auswahl (Turbine, Zeitraum, Filter).
+
+| Seite | Formate |
+|---|---|
+| Messwerte | CSV der 10-Min-Bins; JSON der 10-Min-Bins inkl. Statusflag und Filtergrund; Windrose als PNG oder SVG |
+| Power Curve | CSV der Kennlinien-Auswertung (Ist, Soll, Abweichung, bewertet, Filtergrund, unter Toleranz); Diagramm als PNG |
+| Park-Vergleich | Excel (`.xlsx`, Blätter „Turbinen“ und „Tageswerte“) und CSV der Vergleichstabelle |
+| Events & Diagnose | CSV der gefilterten Events mit Hauptursache; Wartungsprotokoll über den Druckdialog (PDF) |
+
+- **CSV:** UTF-8 mit BOM, Trennzeichen Semikolon, Dezimalkomma; Zeitstempel ISO 8601 in UTC. So öffnet Excel mit deutschen Ländereinstellungen die Datei direkt.
+- **Dateinamen:** `windmon_<inhalt>_<turbine>_<von>_<bis>.<endung>`, Datumsangaben als UTC-Tage.
+- Die API liefert nur 10-Min-Bins, keine Rohwerte; Parquet wird nicht angeboten (dafür wäre eine große WebAssembly-Bibliothek nötig, JSON enthält dieselben Felder).
+- Excel- und ZIP-Dateien entstehen im Browser mit `fflate` (einzige neue Abhängigkeit).
+
+**Layout (M13):** Der Inhaltsbereich nutzt die volle Breite (kein `max-width`). Filter, Zeitraum und Export stehen in einer kompakten, beim Scrollen haftenden Kopfleiste je Seite. Flächen in drei Stufen (Hintergrund, Kachel, erhöht) mit haarfeinen Trennlinien; Zahlen mit festen Ziffernbreiten, Einheiten kleiner und gedämpft. Ampel-Kurztexte einheitlich: **Normal** (grün), **Warnung** (gelb), **Kritisch** (rot), **Offline** (grau, seit `DASHBOARD_STALE_MIN` keine Daten).
 
 ---
 
@@ -446,6 +468,7 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M9 | Turbinen zur Laufzeit anlegen: `POST/GET /turbines`, Seite `/turbines`, Simulator übernimmt neue Turbinen | Turbine im Dashboard angelegt, nach Abgleich Messwerte und Bins im Stack, keine DLQ-Einträge für sie |
 | M12 | Turbinen-Koordinaten (Modell, Seed, API, Formular) und interaktive Satellitenkarte in der Übersicht | Turbinen an ihren Koordinaten auf der Karte, Zoom und Kartenwechsel funktionieren, alle Prüfungen grün |
 | M11 | Komponenten-Temperaturen, Wartung und Störungen im Simulator, `/turbines/{id}/insights`, Seite `/cockpit` | Cockpit zeigt je Turbine Tacho, Temperaturen, Komponenten, Verluste, IEC-Zeitanteile und Heatmap; Szenarien und Events unverändert, alle Prüfungen grün |
+| M13 | Layout über die volle Breite mit haftender Kopfleiste, Exporte je Fachseite (CSV, JSON, XLSX, PNG/SVG, Druck), Seite `/reports` mit Berichtsvorschau, Druck und ZIP | Exporte enthalten die aktuelle Auswahl, Bericht druckbar, alle Prüfungen grün |
 | M10 | Neue SCADA-Größen (Windrichtung, Rotordrehzahl, Außentemperatur) in Validierung, Datenmodell, Aggregation, Simulator und API; `/park/daily`; Seiten `/measurements` und `/park` | Neue Größen in Bins und Diagrammen, Szenarien und Events unverändert, alle Prüfungen grün |
 
 ---
