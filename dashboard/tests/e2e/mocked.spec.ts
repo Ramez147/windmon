@@ -42,6 +42,12 @@ test("landing page is public and shows the park's live state", async ({ page }) 
   await expect(page.getByRole("heading", { level: 1, name: /Unterleistung erkennen/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Park jetzt" })).toContainText(`von ${TURBINES.items.length} normal`);
   await expect(page.getByRole("region", { name: /Abweichung von der Kennlinie/ }).locator("li")).toHaveCount(TURBINES.items.length);
+
+  // sections below the hero: one small turbine per turbine, four diagnosis causes
+  await page.getByRole("link", { name: "Park live" }).click();
+  await expect(page.getByRole("list", { name: "Turbinen im Park" }).getByRole("listitem")).toHaveCount(TURBINES.items.length);
+  await expect(page.locator(".lp-causes > li")).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: "Bereit für einen Blick in den Park?" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

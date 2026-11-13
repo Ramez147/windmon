@@ -537,6 +537,12 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 
 **Geprüft:** `tsc`, `eslint`, Vitest 102 von 102 (neu: `session.test.ts`); Playwright gemockt 11 von 11 (neu: Landing Page, Sperre mit Fehlversuch, Rücksprung, Abmelden; alle Seiten mit Anmeldung); Stack über das Gateway: `/` und `/healthz` offen, Dashboard-Seiten leiten um, Anmeldung führt zur angeforderten Seite.
 
+**Nachtrag M14b – längere Landing Page mit Wind-Animationen:**
+- **Hero:** Windströmungslinien ziehen über das Bild, Scroll-Hinweis.
+- **Neue Abschnitte** (blenden beim Scrollen ein): „Park live“ (je Turbine ein kleines Windrad, Rotor steht bei „Offline“, Status und Abweichung aus der API), „Vom Windstoß zur Diagnose“ (Datenfluss mit wandernden Paketen), „Was die Kennlinie verrät“ (Skizze ohne Achsenwerte, Kurve zeichnet sich, einige Punkte fallen unter die Toleranz), vier Ursachen mit animierten Symbolen und Texten aus `EXPLANATIONS`, sechs Funktionsseiten, Technik, Abschluss mit Aufruf und Fußzeile.
+- **Bewegung:** Alle Animationen stehen bei „reduzierter Bewegung“ still.
+- **Geprüft:** `tsc`, `eslint`, Vitest 102 von 102. Playwright gemockt 11 von 11; der Landing-Test prüft jetzt auch ein Windrad je Turbine und vier Ursachen. Sichtprüfung im Stack bei 1440 px und 375 px, ohne horizontales Scrollen.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
