@@ -53,6 +53,8 @@ export function chartColors(theme: Theme) {
         windClasses: ["#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6"],
         diverging: ["#3987e5", "#383835", "#e66767"],
         neutral: "#6b7a8a",
+        // "everything as expected" recedes: quiet slate for the normal share (M13b)
+        normal: "#344155",
       }
     : {
         text: "#586273",
@@ -72,5 +74,6 @@ export function chartColors(theme: Theme) {
         windClasses: ["#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
         diverging: ["#2a78d6", "#f0efec", "#e34948"],
         neutral: "#9aa5b1",
+        normal: "#d3dae3",
       };
 }

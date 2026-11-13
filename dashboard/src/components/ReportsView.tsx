@@ -501,7 +501,6 @@ export function ReportsView() {
     <>
       <PageHeader
         title="Berichte & Export"
-        lead="Betriebsbericht für einen Zeitraum zusammenstellen, als PDF drucken oder als Paket mit CSV-Dateien herunterladen."
       />
       <div className="report-layout">
         <Tile title="Bericht konfigurieren" className="report-config">

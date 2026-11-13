@@ -156,7 +156,7 @@ export function ParkMap({ turbines, selectedId }: { turbines: Turbine[]; selecte
           icon={markerIcon(turbine, turbine.id === selectedId)}
           title={`${turbine.name}: ${lightText(turbine.traffic_light)}`}
           alt={`${turbine.name}: ${lightText(turbine.traffic_light)}`}
-          eventHandlers={{ click: () => router.replace(`/?turbine=${turbine.id}`, { scroll: false }) }}
+          eventHandlers={{ click: () => router.replace(`/uebersicht?turbine=${turbine.id}`, { scroll: false }) }}
         >
           <Popup>
             <div className="map-popup">

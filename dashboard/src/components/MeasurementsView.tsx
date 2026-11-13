@@ -120,7 +120,6 @@ function Measurements({ turbine, page }: { turbine: Turbine; page: TelemetryPage
 }
 
 const TITLE = "Messwerte";
-const LEAD = "Zeitreihen der 10-Minuten-Werte, Windrose und Kennwerte einer Turbine.";
 
 function exportItems(turbine: Turbine | undefined, page: TelemetryPage | undefined, from: string | null) {
   const bins = page?.items ?? [];
@@ -176,7 +175,6 @@ export function MeasurementsView() {
   const header = (
     <PageHeader
       title={TITLE}
-      lead={LEAD}
       actions={<ExportMenu items={exportItems(turbine, telemetry.data, from)} />}
     >
       {data && turbine ? (

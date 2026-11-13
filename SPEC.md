@@ -362,7 +362,7 @@ Konfigurierbar per `.env`, **deterministisch** per Seed (`SIM_SEED`, reproduzier
 Greift **nur über die API** `/api/v1` zu, nicht auf die Datenbank. Einzige Schreibfunktion ist das Anlegen von Turbinen (M9). Der Container bekommt keine Datenbank-Variablen, und das Projekt enthält keine Datenbank-Pakete. Der Browser ruft die API relativ über denselben Origin (Gateway) auf; CORS ist nicht nötig.
 
 - **Aktualisierung:** alle `DASHBOARD_REFRESH_S` (Default 15 s) per SWR. Unveränderte Antworten zeichnen nichts neu.
-- **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DASHBOARD_REPORT_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT`, `SEVERITY_HIGH_PCT`, `PARK_DAILY_MAX_DAYS` und `INSIGHTS_MAX_DAYS` kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
+- **Laufzeit-Einstellungen:** `DASHBOARD_REFRESH_S`, `DASHBOARD_API_TIMEOUT_S`, `DASHBOARD_REPORT_TIMEOUT_S`, `DEVIATION_THRESHOLD_PCT`, `SEVERITY_MEDIUM_PCT`, `SEVERITY_HIGH_PCT`, `PARK_DAILY_MAX_DAYS`, `INSIGHTS_MAX_DAYS` sowie der Demo-Zugang `DASHBOARD_LOGIN_USER`, `DASHBOARD_LOGIN_PASSWORD`, `DASHBOARD_SESSION_SECRET` (M14) kommen aus der Container-Umgebung, nicht aus `NEXT_PUBLIC_*`. Eine Änderung braucht einen Neustart, keinen Neubau.
 - **Zustände:** Jede Seite und Kachel hat einen Lade-, Leer- und Fehlerzustand. Ist die API nicht erreichbar oder zu langsam, erscheint eine deutsche Fehlermeldung mit „Erneut versuchen“; die Seite stürzt nicht ab und erholt sich ohne Neuladen.
 - **Darstellung:** dunkles Leitstand-Design als Standard, helles Design umschaltbar (im Browser gespeichert). Ampelfarben nie allein, immer mit Text oder Symbol. WCAG-AA-Kontrast, per Tastatur bedienbar, ARIA-Beschriftungen für Tabellen, Gauges und Diagramme. Ab 360 px Breite nutzbar.
 - **Formate:** deutsche Zahlen, 24-h-Zeit in Browser-Ortszeit, UTC im Tooltip.
@@ -371,7 +371,9 @@ Greift **nur über die API** `/api/v1` zu, nicht auf die Datenbank. Einzige Schr
 
 Seiten:
 
-1. **Übersicht (`/`):** Kennzahlen (Turbinen je Ampel, offene Events, mittlere Abweichung, Datenaktualität), interaktive Parkkarte (M12), Meldungsliste der offenen Events und eine Kachel je Turbine mit Gauge der Abweichung und Hinweis „Backfill läuft“. Ampel:
+0. **Startseite (`/`, M14, öffentlich):** Landing Page mit Kurzbeschreibung, Funktionen und Ablauf. Zwei Karten zeigen den Park live aus der offenen API (Anteil Turbinen „Normal“, aktuelle Abweichung je Turbine mit Schwelle `DEVIATION_THRESHOLD_PCT`), keine erfundenen Werte. „Anmelden“ / „Jetzt starten“ führen zu `/anmelden`, angemeldet direkt zur Übersicht.
+   **Anmeldung (`/anmelden`, M14):** ein gemeinsamer Demo-Zugang für alle aus `DASHBOARD_LOGIN_USER` / `DASHBOARD_LOGIN_PASSWORD` (Vorgabe `admin` / `admin`). Prüfung serverseitig; danach ein HttpOnly-Cookie (Benutzername + HMAC mit `DASHBOARD_SESSION_SECRET`, leer = zufällig je Start) bis zum Schließen des Browsers. Ohne gültiges Cookie leiten alle Dashboard-Seiten auf `/anmelden?next=<Seite>` um und kehren nach der Anmeldung dorthin zurück (nur Pfade dieser Seite). „Abmelden“ in der Kopfzeile löscht das Cookie. **Nur eine Sperre der Oberfläche:** die API unter `/api/` bleibt offen.
+1. **Übersicht (`/uebersicht`; bis M13 unter `/`):** Satz „x von y Turbinen brauchen Aufmerksamkeit“, Liste der auffälligen Turbinen (M13b), interaktive Parkkarte (M12), Tabelle aller Turbinen und Hinweis „Backfill läuft“. Ampel:
    - grün = kein offenes Event
    - gelb = offenes Event `low`
    - rot = offenes Event `medium` oder `high`
@@ -405,7 +407,14 @@ Seiten:
 - Die API liefert nur 10-Min-Bins, keine Rohwerte; Parquet wird nicht angeboten (dafür wäre eine große WebAssembly-Bibliothek nötig, JSON enthält dieselben Felder).
 - Excel- und ZIP-Dateien entstehen im Browser mit `fflate` (einzige neue Abhängigkeit).
 
-**Layout (M13):** Der Inhaltsbereich nutzt die volle Breite (kein `max-width`). Filter, Zeitraum und Export stehen in einer kompakten, beim Scrollen haftenden Kopfleiste je Seite. Flächen in drei Stufen (Hintergrund, Kachel, erhöht) mit haarfeinen Trennlinien; Zahlen mit festen Ziffernbreiten, Einheiten kleiner und gedämpft. Ampel-Kurztexte einheitlich: **Normal** (grün), **Warnung** (gelb), **Kritisch** (rot), **Offline** (grau, seit `DASHBOARD_STALE_MIN` keine Daten).
+**Layout (M13):** Der Inhaltsbereich nutzt die volle Breite (kein `max-width`). Filter, Zeitraum und Export stehen in einer kompakten, beim Scrollen haftenden Kopfleiste je Seite. Flächen in drei Stufen (Hintergrund, Kachel, erhöht) mit haarfeinen Trennlinien; Zahlen mit festen Ziffernbreiten, Einheiten kleiner und gedämpft. Ampel-Kurztexte einheitlich: **Normal** (neutral), **Warnung** (gelb), **Kritisch** (rot), **Offline** (neutral mit Symbol, seit `DASHBOARD_STALE_MIN` keine Daten).
+
+**Gestaltungssystem (M13b):**
+- **Farbe nur für Abweichungen:** Gelb und Rot markieren Warnung und Kritisch. „Normal“ ist neutraler Text, „Offline“ neutral mit Symbol. Geschlossene Events zeigen ihre Schwere ohne Farbe. In Diagrammen tritt der Normalfall (z. B. Zeitanteil „Volle Leistung“) als ruhiges Grau zurück.
+- **Eine Hauptfrage je Seite:** Die Übersicht beantwortet „Welche Turbine braucht jetzt Aufmerksamkeit?“ als Satz mit der Liste der auffälligen Turbinen, dringendste zuerst (Kritisch, Warnung, Offline; innerhalb gleich größere Abweichung zuerst). Karte und Tabelle aller Turbinen folgen darunter. Keine Erklärtexte unter den Seitentiteln.
+- **Feste Maße:** 5 Schriftgrößen (11/12/13/16/24 px), 2 Schriftstärken (400/600), Abstände in 4er- und 8er-Schritten, 3 Diagrammhöhen (240/320/480 px). Tokens in `globals.css`.
+- **Diagramme:** keine Achsen-Ticks, gestricheltes Raster, ein Tooltip-Stil. Linien mit höchstens 4 Reihen sind am Linienende beschriftet statt mit Legende.
+- **Datenstand:** Die Kopfzeile zeigt das Alter des neuesten Messwerts („vor 3 min“, unter einer Minute „vor < 1 min“), die genaue Zeit als Tooltip.
 
 ---
 
@@ -469,6 +478,8 @@ Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB
 | M12 | Turbinen-Koordinaten (Modell, Seed, API, Formular) und interaktive Satellitenkarte in der Übersicht | Turbinen an ihren Koordinaten auf der Karte, Zoom und Kartenwechsel funktionieren, alle Prüfungen grün |
 | M11 | Komponenten-Temperaturen, Wartung und Störungen im Simulator, `/turbines/{id}/insights`, Seite `/cockpit` | Cockpit zeigt je Turbine Tacho, Temperaturen, Komponenten, Verluste, IEC-Zeitanteile und Heatmap; Szenarien und Events unverändert, alle Prüfungen grün |
 | M13 | Layout über die volle Breite mit haftender Kopfleiste, Exporte je Fachseite (CSV, JSON, XLSX, PNG/SVG, Druck), Seite `/reports` mit Berichtsvorschau, Druck und ZIP | Exporte enthalten die aktuelle Auswahl, Bericht druckbar, alle Prüfungen grün |
+| M13b | Gestaltungssystem (Schrift, Abstände, Diagrammhöhen), Farbe nur für Abweichungen, Übersicht nach Dringlichkeit | Übersicht beantwortet „Wer braucht Aufmerksamkeit?“, alle Prüfungen grün |
+| M14 | Landing Page unter `/`, Übersicht unter `/uebersicht`, Demo-Anmeldung vor dem Dashboard | Ohne Anmeldung keine Dashboard-Seite, nach Anmeldung zurück zur angeforderten Seite, alle Prüfungen grün |
 | M10 | Neue SCADA-Größen (Windrichtung, Rotordrehzahl, Außentemperatur) in Validierung, Datenmodell, Aggregation, Simulator und API; `/park/daily`; Seiten `/measurements` und `/park` | Neue Größen in Bins und Diagrammen, Szenarien und Events unverändert, alle Prüfungen grün |
 
 ---

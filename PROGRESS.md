@@ -511,6 +511,32 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - Im Browser (1920 px, gemockte API): alle Seiten; alle vier Messwerte-Exporte erzeugen korrekte Dateien; ZIP-Inhalt geprüft; „Als PDF speichern“ druckt nur das Berichtsdokument (Betriebsbericht, KPI-Zusammenfassung, Diagnose-Events, Prüfvermerke) und räumt danach auf.
 - **Noch offen:** `scripts/check.sh`, Playwright und der Stack-Test. Die Docker-Engine lieferte während der Arbeit HTTP 500, deshalb liefen diese Prüfungen nicht.
 
+### M13b – Gestaltungssystem und Übersicht nach Dringlichkeit – umgesetzt (Branch `feature/ui-reporting`)
+
+**Anlass:** Rückmeldung, das Dashboard wirke „vibe-coded“: alles gleich wichtig, viel Farbe, Karten in Karten, uneinheitliche Maße.
+
+**Umfang (SPEC §8 „Gestaltungssystem (M13b)“):**
+- **Übersicht:** oben der Satz „3 von 5 Turbinen brauchen Aufmerksamkeit“ mit Kurzfakten, darunter nur die auffälligen Turbinen (Status, Ursache, Abweichung, seit wann, Links zu Cockpit und Kennlinie). Die fünf Tacho-Karten und vier KPI-Kacheln sind durch eine ruhige Tabelle „Alle Turbinen“ neben der Karte ersetzt. `DeviationGauge` entfällt.
+- **Farbe:** „Normal“ neutral (auch Karte, Komponenten, Zeitanteil „Volle Leistung“), geschlossene Events ohne Farbe, Leistungs-Tacho blau statt orange.
+- **System:** Schrift-, Abstands- und Diagrammhöhen-Tokens; alle Bildschirm-Stile darauf umgestellt (Druck-Stile bleiben in pt). Erklärtexte unter den Seitentiteln entfernt.
+- **Diagramme:** zentrale ruhigere Achsen und Tooltips (`charts/style.ts`), Linienbeschriftung am Ende statt Legende (Temperaturverlauf, tägliche Energie bei ≤ 4 Turbinen).
+- **Datenstand:** Kopfzeile „Datenstand vor 3 min“ (`DataAge`).
+
+**Geprüft:** `tsc`, `eslint`, Vitest 98 von 98, `next build`; im Browser gegen den laufenden Stack (1600 px, dunkel und hell): Übersicht, Cockpit, Messwerte, Power Curve, Park, Events.
+
+### M14 – Landing Page und Demo-Anmeldung – umgesetzt (Branch `feature/ui-reporting`)
+
+**Anlass:** Wunsch nach einer Startseite im Stil eines Produktauftritts mit Anmeldung. Entscheidung des Nutzers: Landing Page auf `/`, ein gemeinsamer Zugang `admin` / `admin` für alle, nach der Anmeldung direkt ins Dashboard.
+
+**Umfang (SPEC §8 Seiten 0 und 1):**
+- **Routen:** Dashboard-Seiten in der Gruppe `src/app/(app)` mit eigenem Layout (Navigation); die Übersicht zieht nach `/uebersicht`. Startseite und `/anmelden` ohne Navigation.
+- **Landing Page:** Anlage als SVG (Rotor dreht langsam, steht bei „reduzierter Bewegung“), Überschrift mit Verlauf, zwei Glas-Karten mit Live-Daten aus `/api/v1/turbines` (Anteil „Normal“, Abweichung je Turbine mit Schwelle), Funktionen und Ablauf. Immer dunkel, gleiche Schrift- und Abstands-Tokens.
+- **Anmeldung:** Server Action prüft gegen `DASHBOARD_LOGIN_USER` / `DASHBOARD_LOGIN_PASSWORD` (zeitkonstant), setzt ein HttpOnly-Cookie mit HMAC (`DASHBOARD_SESSION_SECRET`, leer = zufällig je Start). `src/proxy.ts` (Next-16-Nachfolger der Middleware) leitet ohne gültiges Cookie auf `/anmelden?next=…` um; Rücksprung nur auf Pfade dieser Seite. „Abmelden“ in der Kopfzeile.
+- **Gateway:** `Host $http_host` statt `$host` (mit Port). Sonst lehnt Next.js die Server Action ab, weil Origin (`localhost:8080`) und Host (`localhost`) nicht passen.
+- **Grenze:** nur eine Sperre der Oberfläche; die API bleibt offen.
+
+**Geprüft:** `tsc`, `eslint`, Vitest 102 von 102 (neu: `session.test.ts`); Playwright gemockt 11 von 11 (neu: Landing Page, Sperre mit Fehlversuch, Rücksprung, Abmelden; alle Seiten mit Anmeldung); Stack über das Gateway: `/` und `/healthz` offen, Dashboard-Seiten leiten um, Anmeldung führt zur angeforderten Seite.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**

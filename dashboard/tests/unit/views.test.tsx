@@ -125,12 +125,16 @@ describe("overview", () => {
     expect(await screen.findByRole("link", { name: /^T1: Normal \(kein offenes Event\)/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^T2: Kritisch \(deutliche Unterleistung/ })).toHaveAttribute(
       "href",
-      `/?turbine=${TURBINES.items[1]?.id}`,
+      `/uebersicht?turbine=${TURBINES.items[1]?.id}`,
     );
     expect(await screen.findByText("Fehlausrichtung der Gondel (Yaw-Error)")).toBeInTheDocument();
-    // one word per state everywhere: badge, plate and status counts
+    // one word per state everywhere: attention list and turbine table
     expect(screen.getAllByText("Kritisch").length).toBeGreaterThan(1);
-    expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
+    // colour only for deviations: "Normal" is plain text, not a coloured badge (M13b)
+    expect(screen.getAllByText("Normal")[0]!.closest(".badge")).toBeNull();
+    expect(screen.getAllByText("Kritisch")[0]!.closest(".badge")).not.toBeNull();
+    // the answer to the page's question comes first
+    expect(screen.getByRole("heading", { name: /brauch(t|en) Aufmerksamkeit/ })).toBeInTheDocument();
     expect(screen.queryByText(/Backfill läuft/)).not.toBeInTheDocument();
   });
 
@@ -154,7 +158,7 @@ describe("overview", () => {
     serve({ "/turbines": { items: [], backfill_running: false } });
     show(<OverviewView />);
 
-    expect(await screen.findByText("Noch keine Turbinen vorhanden.")).toBeInTheDocument();
+    expect(await screen.findByText(/Noch keine Turbinen vorhanden\./)).toBeInTheDocument();
   });
 
   it("opens the turbine details from the URL", async () => {

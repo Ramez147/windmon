@@ -38,7 +38,7 @@ function EventsTable({ page }: { page: EventPage }) {
               <td><TimeStamp value={event.start_time} /></td>
               <td><TimeStamp value={event.end_time} /></td>
               <td>{STATUS[event.status]}</td>
-              <td><SeverityBadge severity={event.severity} /></td>
+              <td><SeverityBadge severity={event.severity} closed={event.status === "closed"} /></td>
               <td className="num">{fmtPct(event.deviation_pct)}</td>
               <td className="num">{fmtNumber(event.reopen_count)}</td>
             </tr>
@@ -113,7 +113,6 @@ export function EventsView() {
     <>
       <PageHeader
         title="Events & Diagnose"
-        lead="Erkannte Unterleistungs-Phasen mit Schwere und regelbasierter Ursachen-Diagnose."
         actions={<ExportMenu items={exports} />}
       >
         <BarSelect

@@ -179,7 +179,6 @@ export function ParkView() {
     <>
       <PageHeader
         title="Park-Vergleich"
-        lead="Alle Turbinen nebeneinander: Energie, Verfügbarkeit und Abweichung je Tag."
         actions={<ExportMenu items={exports} />}
       >
         <BarSelect label="Zeitraum (UTC-Tage)" value={range.value} onChange={setRange} options={RANGES} />

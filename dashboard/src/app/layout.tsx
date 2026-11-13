@@ -4,7 +4,6 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { AppShell } from "@/components/AppShell";
 import { Providers } from "@/components/Providers";
 import { DEFAULT_CONFIG, type RuntimeConfig } from "@/lib/runtime-config";
 
@@ -52,7 +51,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body data-refresh-ms={config.refreshMs}>
         <Providers config={config}>
-          <AppShell>{children}</AppShell>
+          {children}
         </Providers>
       </body>
     </html>

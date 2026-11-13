@@ -230,7 +230,6 @@ export function CockpitView() {
     <>
       <PageHeader
         title="Anlagen-Cockpit"
-        lead="Leistung, Temperaturen, Komponentenzustand und Energieverluste einer einzelnen Turbine."
         actions={turbine ? <Link className="bar-link" href={`/measurements?turbine=${turbine.id}`}>Messwerte dieser Turbine</Link> : null}
       >
         {turbines.data && turbine ? (

@@ -198,7 +198,6 @@ export function PowerCurveView() {
     <>
       <PageHeader
         title="Power Curve"
-        lead="Gemessene Leistung gegen die Soll-Kennlinie. Werte unterhalb der Toleranz zählen als Unterleistung."
         actions={<ExportMenu items={exports} />}
       >
         {data && turbine ? (

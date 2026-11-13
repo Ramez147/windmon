@@ -6,7 +6,7 @@ export const metadata = { title: "Pipeline · WindMon" };
 export default function Page() {
   return (
     <>
-      <PageHeader title="Pipeline" lead="Datenfluss vom Simulator bis zur Diagnose, mit Warteschlangen und Aktualität je Turbine." />
+      <PageHeader title="Pipeline" />
       <PipelineView />
     </>
   );
