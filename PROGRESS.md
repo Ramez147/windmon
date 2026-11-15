@@ -543,6 +543,29 @@ Branch `feature/nextjs-dashboard`. Der Commit „WIP“ ist ein **Zwischenstand*
 - **Bewegung:** Alle Animationen stehen bei „reduzierter Bewegung“ still.
 - **Geprüft:** `tsc`, `eslint`, Vitest 102 von 102. Playwright gemockt 11 von 11; der Landing-Test prüft jetzt auch ein Windrad je Turbine und vier Ursachen. Sichtprüfung im Stack bei 1440 px und 375 px, ohne horizontales Scrollen.
 
+### Deployment auf AWS Lightsail (Branch `feature/deploy-lightsail`)
+
+**Anlass:** Demo für Dozent und Freunde. Entscheidung des Nutzers: AWS Lightsail (vorhandenes AWS-Guthaben), ein Server mit Docker Compose.
+
+**Umfang (SPEC §9):**
+- `deploy/docker-compose.prod.yml`: Caddy auf 80/443 vor dem Gateway, Gateway und RabbitMQ-Verwaltung nur auf `127.0.0.1` (`ports: !override`).
+- `deploy/Caddyfile`: HTTPS mit automatischem Zertifikat für `WINDMON_DOMAIN` (neu in `.env.example`; `check_env.py` liest jetzt auch die Server-Datei).
+- `deploy/setup-server.sh`: Docker aus dem offiziellen apt-Repository, Log-Rotation, 2 GB Swap.
+- `deploy/make-env.sh`: `.env` mit neuen Passwörtern, Domain (Standard `<IP>.sslip.io`) und `COMPOSE_FILE`.
+- `deploy/README.md`: Anleitung auf Deutsch.
+- Gateway reicht `X-Forwarded-Proto` des Proxys weiter; das Anmelde-Cookie bekommt hinter HTTPS `Secure`.
+
+**Geprüft:** lokal mit der Server-Ergänzung und `WINDMON_DOMAIN=localhost` (Caddy mit lokalem Zertifikat):
+- HTTPS 200, http → https (308), Dashboard-Seite → `/anmelden` (307), API über HTTPS.
+- Formular-Anmeldung über HTTPS: 303 mit Cookie `Secure; HttpOnly`.
+- Gateway nur auf `127.0.0.1:8080`, RabbitMQ nur auf `127.0.0.1:15672`.
+- `make-env.sh` in einer Kopie: neue Werte, bricht ab, wenn die `.env` schon existiert.
+- `tsc`, `eslint`, Vitest 102 von 102, Playwright gemockt 11 von 11, `check_env` OK.
+
+**Nicht geprüft:** `setup-server.sh` auf einem echten Ubuntu-Server (nur Syntax), ein Let's-Encrypt-Zertifikat (braucht eine öffentliche IP).
+
+**Beobachtung:** Anmeldung **ohne JavaScript** (reines Formular) führt immer zur Übersicht statt zur angeforderten Seite; mit JavaScript stimmt der Rücksprung (e2e). Unabhängig vom Deployment, gleiches Verhalten ohne Caddy.
+
 ## Offen / später zu klären
 - **Ingest-Durchsatz (Hebel 2, nicht umgesetzt):** Reserve bis 5 Min ab Simulator-Start ca. 40 s. Falls M5/M6 das Budget sprengen: zweite Ingestion-Instanz oder Pipelining.
 - **Laufzeit-Budget (§11), Hebel aus M4 (1, 3, 4 umgesetzt, siehe „Startzeit“):**
