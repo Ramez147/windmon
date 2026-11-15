@@ -1,0 +1,38 @@
+# Production override for a single server (e.g. AWS Lightsail), see deploy/README.md.
+#
+# Caddy terminates HTTPS (automatic Let's Encrypt certificate for WINDMON_DOMAIN) and forwards
+# everything to the existing Nginx gateway. Nothing else is reachable from outside: the gateway
+# and the RabbitMQ management UI are bound to 127.0.0.1 (reach them through an SSH tunnel).
+#
+# deploy/make-env.sh sets COMPOSE_FILE in .env, so a plain `docker compose up -d --build`
+# picks up this file. Relative paths resolve against the project directory (repo root).
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WINDMON_DOMAIN: ${WINDMON_DOMAIN:?set in .env (see deploy/README.md)}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  gateway:
+    ports: !override
+      - "127.0.0.1:${GATEWAY_HOST_PORT:-8080}:80"
+
+  rabbitmq:
+    ports: !override
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
+
+volumes:
+  # certificates and ACME account: keep them, Let's Encrypt rate-limits new certificates
+  caddy_data:
+  caddy_config:

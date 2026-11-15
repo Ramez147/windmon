@@ -1,0 +1,7 @@
+# WindMon behind Caddy (deploy/docker-compose.prod.yml). Caddy fetches and renews the HTTPS
+# certificate for WINDMON_DOMAIN itself and redirects http:// to https://. It keeps the
+# original Host header and sets X-Forwarded-Proto, which the gateway passes on to Next.js.
+{$WINDMON_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy gateway:80
+}

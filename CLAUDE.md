@@ -69,6 +69,7 @@ Browser → Nginx gateway (:8080): `/` → dashboard (Next.js, `dashboard/src`, 
 - `backend/Dockerfile` – build context is the **repo root**; targets `dev` and `runtime`
 - `db/seed` – turbines + generic (simulated) 2 MW power curve
 - `scripts/` – `check.sh`, later `smoke_test.sh`
+- `deploy/` – single-server production setup (Caddy HTTPS override, server setup, `.env` generator, German guide `deploy/README.md`)
 
 ## Conventions
 - Python 3.12, ruff (line length 100), mypy strict over `app` and `tests` (simulator: non-strict, typed defs).

@@ -35,7 +35,8 @@ def example_variables() -> tuple[set[str], set[str]]:
 def main() -> int:
     used = settings_fields(ROOT / "backend/app/core/config.py")
     used |= settings_fields(ROOT / "simulator/windsim/config.py")
-    used |= set(COMPOSE_VAR.findall((ROOT / "docker-compose.yml").read_text(encoding="utf-8")))
+    for compose in ("docker-compose.yml", "deploy/docker-compose.prod.yml"):
+        used |= set(COMPOSE_VAR.findall((ROOT / compose).read_text(encoding="utf-8")))
     used |= set(DASHBOARD_VAR.findall((ROOT / "dashboard/src/app/layout.tsx").read_text(encoding="utf-8")))
 
     example, undocumented = example_variables()

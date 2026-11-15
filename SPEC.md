@@ -422,6 +422,8 @@ Seiten:
 
 Alles über `.env` (mit kommentierter `.env.example`, keine Secrets im Repo): DB- und Broker-Zugang, Queue-Namen, alle Schwellwerte aus Abschnitt 5, Simulator-Parameter inkl. Szenarien und Ereignissen aus Abschnitt 7, Log-Level, Aufbewahrungsdauer. Variablen werden in `.env.example` ergänzt, sobald der Code sie nutzt.
 
+**Betrieb auf einem Server (Demo, `deploy/`):** derselbe Compose-Stack auf einem einzelnen Server (z. B. AWS Lightsail, 4 GB RAM), ergänzt um `deploy/docker-compose.prod.yml`. Davor terminiert Caddy HTTPS mit automatischem Zertifikat für `WINDMON_DOMAIN` (ohne eigene Domain `<IP>.sslip.io`). Von außen offen sind nur 80 und 443; Gateway und RabbitMQ-Verwaltung hören nur auf `127.0.0.1`. Hinter HTTPS setzt das Dashboard das Anmelde-Cookie mit `Secure`. `deploy/make-env.sh` erzeugt die `.env` mit neuen Passwörtern. Anleitung: `deploy/README.md`.
+
 ---
 
 ## 10. Tests und Qualität
