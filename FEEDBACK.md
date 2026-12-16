@@ -13,7 +13,7 @@ Hält fest, welches Feedback eingegangen ist und welche Änderung daraus folgte.
 | # | Datum | Quelle (Rolle) | Rahmen | Feedback | Abgeleitete Änderung | Umgesetzt in | Status |
 |---|---|---|---|---|---|---|---|
 | E1 | 07.10.2026|Studierende/Dozierende M.Sc. Wind Energy |  Halbstrukturiertes Interview, vorgestellt in P2 (14.10.2026) |  Branchenstandard sind 10-Minuten-Mittelwerte; Werte im Sekundentakt erzeugen Rauschen. | US-1.1 angepasst: Aggregation in 10-Minuten-Fenstern statt Live-Berechnung im Sekundentakt; weniger Last für FastAPI/PostgreSQL.| SPEC §3/§5.1, M4 `6b11f0e`  | umgesetzt |
-| E2 | 07.10.2026| Studierende/Dozierende M.Sc. Wind Energy| Halbstrukturiertes Interview, vorgestellt in P2 (14.10.2026) |0 kW bei Extremwind ist kein Defekt: Cut-in/Cut-out schaltet die Anlage bei Schwach- oder Starkwind automatisch ab.| |Neue US-2.3.1: Betriebsbereich filtern; 0 kW bei Wind > 25 m/s als Schutzbetrieb werten, nicht als Fehler. | SPEC §5.1 (Schutzfilter) und §7 (Sturm-Hysterese), M4 `6b11f0e`, Falschalarm-Test M5 `d4e0999`|umgesetzt |
+| E2 | 07.10.2026 | Studierende/Dozierende M.Sc. Wind Energy | Halbstrukturiertes Interview, vorgestellt in P2 (14.10.2026) | 0 kW bei Extremwind ist kein Defekt: Cut-in/Cut-out schaltet die Anlage bei Schwach- oder Starkwind automatisch ab. | Neue US-2.3.1: Betriebsbereich filtern; 0 kW bei Wind > 25 m/s als Schutzbetrieb werten, nicht als Fehler. | SPEC §5.1 (Schutzfilter) und §7 (Sturm-Hysterese), M4 `6b11f0e`, Falschalarm-Test M5 `d4e0999` | umgesetzt |
 | E3 | | | | | | | |
 
 ## B. Internes Review-Feedback
