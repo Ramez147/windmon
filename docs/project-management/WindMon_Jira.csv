@@ -1,0 +1,123 @@
+Summary,Description,Labels
+SCADA-Daten einlesen und Fehler isolieren,"WindMon · M3 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Der Simulator liefert Messdaten. Die Ingestion speichert gültige Nachrichten und trennt fehlerhafte Nachrichten über eine Dead-Letter-Queue.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/485f020b7cb88b7acd1d956e887c7a65eedb3ec8",wm-umgesetzt
+Messwerte über zehn Minuten mitteln,"WindMon · E1 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Messwerte werden je Anlage in Zehn-Minuten-Fenstern zusammengefasst. Die Auswertung nutzt die aggregierten Werte.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L15
+https://github.com/Ramez147/windmon/commit/6b11f0eba52661137f23b89996f8f34af88b8c57",wm-umgesetzt
+Schutzabschaltungen herausfiltern,"WindMon · E2 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Eine Schutzabschaltung bei starkem Wind löst allein keinen Alarm wegen Unterleistung aus.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L16
+https://github.com/Ramez147/windmon/commit/6b11f0eba52661137f23b89996f8f34af88b8c57",wm-umgesetzt
+Unterleistung anhand der Kennlinie erkennen,"WindMon · M5 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Der Vergleich von Soll- und Ist-Leistung macht anhaltende Abweichungen als Ereignisse sichtbar.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/d4e0999a87948419329eed8f2f47e0005e0b80c9",wm-umgesetzt
+Diagnosen mit Regeln erklären,"WindMon · E3 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Die Regeln R1 bis R4 liefern nachvollziehbare Ursachen für Unterleistung und zeigen die Konfidenz der Diagnose.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L17
+https://github.com/Ramez147/windmon/commit/bd4672574f356689ed714817a88d800c07cfda05",wm-umgesetzt
+Dashboard auf Next.js umstellen,"WindMon · M7b · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Die Next.js-Oberfläche ersetzt das bisherige Streamlit-Dashboard und nutzt die bestehende API.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/bae9ad95696edc9f41374482f0b766ba526eee19",wm-umgesetzt
+Turbinen im laufenden Betrieb anlegen,"WindMon · M9 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Eine neue Anlage lässt sich mit eigener Kennlinie über ein Formular anlegen. Der Simulator übernimmt die Anlage.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/f2538947ddfcae9ec0a78f5ac0cf17fdc9a40a20",wm-umgesetzt
+Messwerte und Parkvergleich anzeigen,"WindMon · M10 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Zeitreihen und Windrose ergänzen die Messwerte. Die Parkansicht vergleicht Energie und Verfügbarkeit je Anlage.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/f77e77aba58ec0620bfbb7ae4289eab3c5eb6a8c",wm-umgesetzt
+Anlagen-Cockpit bereitstellen,"WindMon · M11 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Das Cockpit zeigt unter anderem Komponententemperaturen, Betriebsereignisse und Verluste einer Anlage.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/ee75d4fad7d2c5c3d3354a64a51f97565f25c1f8",wm-umgesetzt
+Anlagen auf der Parkkarte verorten,"WindMon · M12 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Die interaktive Karte zeigt Turbinen an ihren hinterlegten Koordinaten und erlaubt die Auswahl einer Anlage.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/684ddfed676dc7acac8d8e0bc7fd4e7ade2de8e8",wm-umgesetzt
+Berichte und Datenexporte anbieten,"WindMon · M13 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Für ausgewählte Anlagen und Zeiträume lassen sich Berichte anzeigen und Messdaten exportieren.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/eecdc1e7b3323f56e1dab61994f9b54e8f8020d4",wm-umgesetzt
+Serverbetrieb mit HTTPS vorbereiten,"WindMon · PR #4 · Umgesetzt (Stand laut Repository vom 16.12.2026)
+
+Dokumentierter Umfang
+Die bereitgestellte Konfiguration und die Anleitung beschreiben den Betrieb mit Docker Compose und Caddy auf einem Server.
+
+Quellen
+https://github.com/Ramez147/windmon/commit/a337f714824892f28d237224f8f873492a431251",wm-umgesetzt
+Alarmursachen direkt in der Übersicht zeigen,"WindMon · E5 · Offen (Stand laut Repository vom 16.12.2026)
+
+Vorgeschlagene Abnahmekriterien
+Jede Warnung nennt Hauptindikator und Kurzursache. Die Alarmkriterien sind verständlich erklärt. Im T2-Szenario lässt sich der Yaw-Fehler von Starkwind unterscheiden.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L19",wm-offen
+Toleranzband der Power Curve erklären,"WindMon · E6 · Offen (Stand laut Repository vom 16.12.2026)
+
+Vorgeschlagene Abnahmekriterien
+Die Achsen zeigen Windgeschwindigkeit in m/s und Leistung in kW. Die Legende unterscheidet Soll, Ist und markierte Abweichungen. Ein kurzer Text grenzt das Toleranzband vom Windbereich der Anlage ab.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L20",wm-offen
+Diagnose um konkrete Prüfschritte ergänzen,"WindMon · E7 · Offen (Stand laut Repository vom 16.12.2026)
+
+Vorgeschlagene Abnahmekriterien
+Die Ansicht nennt Messwerte, Konfidenz, betroffene Komponente oder Sensor und den nächsten Prüfschritt. Hinweise zum Weiterbetrieb werden fachlich geprüft.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L21",wm-offen
+Wartungshistorie ins Cockpit aufnehmen,"WindMon · E8 · Offen (Stand laut Repository vom 16.12.2026)
+
+Vorgeschlagene Abnahmekriterien
+Pro Anlage sind die letzte Wartung, die Wartungshistorie, offene Serviceaufgaben und empfohlene Maßnahmen sichtbar. Fehlende Angaben sind gekennzeichnet.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L22",wm-offen
+Offline-Anzeige von T4 untersuchen,"WindMon · E9 · Zu klären (Stand laut Repository vom 16.12.2026)
+
+Vorgeschlagener Prüfauftrag
+Im Demo-Szenario den Zustand von T4, den Zeitpunkt der letzten Messung und die Anzeige abgleichen. Dokumentieren, ob STOPPED, ein Datenausfall oder eine andere Ursache vorliegt. Bei Bedarf ein Folgeticket anlegen.
+
+Quellen
+https://github.com/Ramez147/windmon/blob/ccec5c7baf96d02d6ab2bc7eb7b0e1223695433a/FEEDBACK.md#L23",wm-klaerung
