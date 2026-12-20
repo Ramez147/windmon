@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<title>Projektstand auf einen Blick</title>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#f3f6f9" stroke="none"/>
+<rect x="0" y="0" width="1600" height="82" rx="0" fill="#102d42" stroke="none"/>
+<rect x="60" y="33" width="16" height="16" rx="8" fill="#55dfb8" stroke="none"/>
+<text x="88" y="52" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">WindMon</text>
+<text x="260" y="50" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c7dfec">Software Project</text>
+<text x="1055" y="50" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#d7e6f0">Projektübersicht aus GitHub   /   Stand 16.12.2026</text>
+<text x="60" y="165" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#102d42">Projektstand auf einen Blick</text>
+<text x="60" y="212" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Die Auswahl umfasst zwölf umgesetzte Aufgaben und fünf Punkte aus den Nutzertests.</text>
+<rect x="60" y="828" width="1480" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="60" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">Ramez147/windmon   ·   PROGRESS.md · FEEDBACK.md · Commits auf main</text>
+<text x="1444" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#4a6276">01  /  05</text>
+<rect x="60" y="258" width="648" height="525" rx="16" fill="#102d42" stroke="none"/>
+<rect x="730" y="258" width="810" height="525" rx="18" fill="#ffffff" stroke="#dbe4ec"/>
+<text x="100" y="320" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="700" fill="#6be3c6">AUFGABEN IM ÜBERBLICK</text>
+<text x="96" y="433" font-family="Inter, Arial, sans-serif" font-size="97" font-weight="700" fill="#ffffff">17</text>
+<text x="100" y="487" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">Dokumentierte Aufgaben</text>
+<rect x="100" y="532" width="393" height="26" rx="5" fill="#5bdfbf" stroke="none"/>
+<text x="100" y="602" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="700" fill="#5bdfbf">12 umgesetzt</text>
+<rect x="499" y="532" width="131" height="26" rx="5" fill="#8bb7ff" stroke="none"/>
+<text x="335" y="602" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="700" fill="#8bb7ff">4 offen</text>
+<rect x="636" y="532" width="33" height="26" rx="5" fill="#ffc36f" stroke="none"/>
+<text x="545" y="602" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="700" fill="#ffc36f">1 zu klären</text>
+<text x="100" y="688" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c9dfe9">Der Balken zählt die ausgewählten Aufgaben. Ihr</text>
+<text x="100" y="716" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c9dfe9">Arbeitsaufwand kann unterschiedlich sein.</text>
+<text x="770" y="321" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#102d42">Was zeigen die Nutzertests?</text>
+<text x="770" y="369" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Drei Testpersonen haben die Demo im Dezember bewertet. Zwei</text>
+<text x="770" y="397" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">davon konnten die Markierungen sehr gut nachvollziehen.</text>
+<rect x="770" y="448" width="723" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="770" y="494" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#2057ae">E5</text>
+<text x="849" y="492" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Warnungen verständlicher machen</text>
+<text x="849" y="526" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Bei T2 wurde Starkwind als Ursache vermutet.</text>
+<rect x="770" y="552" width="723" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="770" y="598" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#2057ae">E6</text>
+<text x="849" y="596" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Diagramm besser beschriften</text>
+<text x="849" y="630" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Das Toleranzband wurde mit dem Windbereich verwechselt.</text>
+<rect x="770" y="656" width="723" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="770" y="702" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#905005">E9</text>
+<text x="849" y="700" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Status von T4 prüfen</text>
+<text x="849" y="734" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Eine Testperson sah die Anlage als offline.</text>
+</svg>

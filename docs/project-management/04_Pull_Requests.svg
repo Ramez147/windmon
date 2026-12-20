@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<title>Vier Pull Requests wurden zusammengeführt</title>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#f3f6f9" stroke="none"/>
+<rect x="0" y="0" width="1600" height="82" rx="0" fill="#102d42" stroke="none"/>
+<rect x="60" y="33" width="16" height="16" rx="8" fill="#55dfb8" stroke="none"/>
+<text x="88" y="52" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">WindMon</text>
+<text x="260" y="50" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c7dfec">Software Project</text>
+<text x="1055" y="50" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#d7e6f0">Projektübersicht aus GitHub   /   Stand 16.12.2026</text>
+<text x="60" y="165" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#102d42">Vier Pull Requests wurden zusammengeführt</text>
+<text x="60" y="212" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Die Merge-Commits dokumentieren, wann die Änderungen in den Hauptzweig übernommen wurden.</text>
+<rect x="60" y="828" width="1480" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="60" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">Ramez147/windmon   ·   Pull Requests #1–#4 · main</text>
+<text x="1444" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#4a6276">04  /  05</text>
+<rect x="60" y="256" width="1480" height="540" rx="16" fill="#ffffff" stroke="#dbe4ec"/>
+<text x="95" y="308" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="700" fill="#4a6276">PR</text>
+<text x="190" y="308" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="700" fill="#4a6276">Datum</text>
+<text x="405" y="308" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="700" fill="#4a6276">Änderung</text>
+<text x="1190" y="308" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="700" fill="#4a6276">Commit</text>
+<text x="1360" y="308" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="700" fill="#4a6276">Status</text>
+<rect x="93" y="329" width="1414" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="95" y="389" font-family="Inter, Arial, sans-serif" font-size="23" font-weight="700" fill="#2057ae">#1</text>
+<text x="190" y="389" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#102d42">08.11.2026</text>
+<text x="405" y="366" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Next.js-Dashboard</text>
+<text x="405" y="398" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Die neue Oberfläche ersetzt das Streamlit-Dashboard.</text>
+<text x="1190" y="389" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">bae9ad9</text>
+<rect x="1360" y="363" width="107" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="1374" y="389" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">Merged</text>
+<rect x="93" y="442" width="1414" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="95" y="502" font-family="Inter, Arial, sans-serif" font-size="23" font-weight="700" fill="#2057ae">#2</text>
+<text x="190" y="502" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#102d42">09.11.2026</text>
+<text x="405" y="479" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Turbinenverwaltung</text>
+<text x="405" y="511" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Anlagen lassen sich anlegen, auf der Karte anzeigen und im Cockpit</text>
+<text x="405" y="536" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">vergleichen.</text>
+<text x="1190" y="502" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">e5ab030</text>
+<rect x="1360" y="476" width="107" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="1374" y="502" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">Merged</text>
+<rect x="93" y="555" width="1414" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="95" y="615" font-family="Inter, Arial, sans-serif" font-size="23" font-weight="700" fill="#2057ae">#3</text>
+<text x="190" y="615" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#102d42">13.11.2026</text>
+<text x="405" y="592" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Berichte und Oberfläche</text>
+<text x="405" y="624" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Berichte, Exporte und eine Übersicht nach Dringlichkeit ergänzen die</text>
+<text x="405" y="649" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Anwendung.</text>
+<text x="1190" y="615" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">35257d5</text>
+<rect x="1360" y="589" width="107" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="1374" y="615" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">Merged</text>
+<rect x="93" y="668" width="1414" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="95" y="728" font-family="Inter, Arial, sans-serif" font-size="23" font-weight="700" fill="#2057ae">#4</text>
+<text x="190" y="728" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#102d42">15.11.2026</text>
+<text x="405" y="705" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Serverbetrieb</text>
+<text x="405" y="737" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">Die Konfiguration für einen Demo-Server mit Caddy und HTTPS ist</text>
+<text x="405" y="762" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" fill="#4a6276">integriert.</text>
+<text x="1190" y="728" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">a337f71</text>
+<rect x="1360" y="702" width="107" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="1374" y="728" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">Merged</text>
+</svg>

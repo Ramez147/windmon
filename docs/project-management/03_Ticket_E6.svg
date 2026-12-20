@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<title>E6 · Toleranzband der Power Curve erklären</title>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#f3f6f9" stroke="none"/>
+<rect x="0" y="0" width="1600" height="82" rx="0" fill="#102d42" stroke="none"/>
+<rect x="60" y="33" width="16" height="16" rx="8" fill="#55dfb8" stroke="none"/>
+<text x="88" y="52" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">WindMon</text>
+<text x="260" y="50" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c7dfec">Software Project</text>
+<text x="1055" y="50" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#d7e6f0">Projektübersicht aus GitHub   /   Stand 16.12.2026</text>
+<text x="60" y="165" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#102d42">E6 · Toleranzband der Power Curve erklären</text>
+<text x="60" y="212" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Nutzertests vom 4. und 6. Dezember 2026  /  Testpersonen A und B</text>
+<rect x="60" y="828" width="1480" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="60" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">Ramez147/windmon   ·   FEEDBACK.md · E6 · Testfrage und Kriterien als Entwurf</text>
+<text x="1444" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#4a6276">03  /  05</text>
+<rect x="60" y="258" width="594" height="526" rx="16" fill="#ffffff" stroke="#dbe4ec"/>
+<rect x="677" y="258" width="863" height="526" rx="16" fill="#ffffff" stroke="#dbe4ec"/>
+<rect x="96" y="292" width="88" height="38" rx="9" fill="#e5efff" stroke="none"/>
+<text x="110" y="318" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#2057ae">Offen</text>
+<text x="96" y="391" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="700" fill="#102d42">Beobachtung</text>
+<text x="96" y="435" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Eine Testperson hielt das Toleranzband für</text>
+<text x="96" y="463" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">den Windbereich von 3 bis 25 m/s. Im</text>
+<text x="96" y="491" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Diagramm fehlten Einheiten und eine</text>
+<text x="96" y="519" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">eindeutige Legende.</text>
+<text x="96" y="598" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="700" fill="#102d42">Ziel</text>
+<text x="96" y="642" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Betreiber können erkennen, wann die</text>
+<text x="96" y="670" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">gemessene Leistung unter der erwarteten</text>
+<text x="96" y="698" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Leistung liegt und was die Markierung</text>
+<text x="96" y="726" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">bedeutet.</text>
+<text x="716" y="324" font-family="Inter, Arial, sans-serif" font-size="29" font-weight="700" fill="#102d42">Vorgeschlagene Abnahmekriterien</text>
+<rect x="716" y="364" width="43" height="38" rx="9" fill="#e5efff" stroke="none"/>
+<text x="730" y="390" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#2057ae">1</text>
+<text x="783" y="388" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Die Achsen zeigen die Windgeschwindigkeit in m/s und die</text>
+<text x="783" y="416" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Leistung in kW.</text>
+<rect x="716" y="462" width="43" height="38" rx="9" fill="#e5efff" stroke="none"/>
+<text x="730" y="488" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#2057ae">2</text>
+<text x="783" y="486" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Die Legende unterscheidet die Soll-Kennlinie, die gemessenen</text>
+<text x="783" y="514" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Werte und markierte Abweichungen.</text>
+<rect x="716" y="560" width="43" height="38" rx="9" fill="#e5efff" stroke="none"/>
+<text x="730" y="586" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#2057ae">3</text>
+<text x="783" y="584" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Ein kurzer Hinweis erklärt, wie sich das Toleranzband vom</text>
+<text x="783" y="612" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Windbereich der Anlage unterscheidet.</text>
+<rect x="716" y="657" width="784" height="92" rx="10" fill="#e9f4f3" stroke="none"/>
+<text x="737" y="693" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#076953">Testfrage</text>
+<text x="856" y="693" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#102d42">Woran erkennen Sie, ob ein Messpunkt unterhalb der</text>
+<text x="856" y="720" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#102d42">Toleranzgrenze liegt?</text>
+</svg>

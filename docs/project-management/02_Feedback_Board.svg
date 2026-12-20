@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<title>Aufgaben aus externem Feedback</title>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#f3f6f9" stroke="none"/>
+<rect x="0" y="0" width="1600" height="82" rx="0" fill="#102d42" stroke="none"/>
+<rect x="60" y="33" width="16" height="16" rx="8" fill="#55dfb8" stroke="none"/>
+<text x="88" y="52" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">WindMon</text>
+<text x="260" y="50" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c7dfec">Software Project</text>
+<text x="1055" y="50" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#d7e6f0">Projektübersicht aus GitHub   /   Stand 16.12.2026</text>
+<text x="60" y="165" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#102d42">Aufgaben aus externem Feedback</text>
+<text x="60" y="212" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Acht Einträge mit Handlungsbedarf. E4 bestätigt die Verständlichkeit der Markierungen und erfordert keine Änderung.</text>
+<rect x="60" y="828" width="1480" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="60" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">Ramez147/windmon   ·   FEEDBACK.md · Einträge E1–E9</text>
+<text x="1444" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#4a6276">02  /  05</text>
+<rect x="60" y="252" width="480" height="547" rx="16" fill="#e1ebfb" stroke="none"/>
+<text x="84" y="302" font-family="Inter, Arial, sans-serif" font-size="25" font-weight="700" fill="#2057ae">Offen</text>
+<text x="490" y="302" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#2057ae">4</text>
+<rect x="77" y="326" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="96" y="354" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#2057ae">E5</text>
+<text x="96" y="384" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Alarmursachen direkt in der</text>
+<text x="96" y="411" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Übersicht zeigen</text>
+<rect x="77" y="440" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="96" y="468" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#2057ae">E6</text>
+<text x="96" y="498" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Toleranzband der Power Curve</text>
+<text x="96" y="525" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">erklären</text>
+<rect x="77" y="554" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="96" y="582" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#2057ae">E7</text>
+<text x="96" y="612" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Diagnose um konkrete Prüfschritte</text>
+<text x="96" y="639" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">ergänzen</text>
+<rect x="77" y="668" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="96" y="696" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#2057ae">E8</text>
+<text x="96" y="726" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Wartungshistorie ins Cockpit</text>
+<text x="96" y="753" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">aufnehmen</text>
+<rect x="560" y="252" width="480" height="547" rx="16" fill="#f9ebd7" stroke="none"/>
+<text x="584" y="302" font-family="Inter, Arial, sans-serif" font-size="25" font-weight="700" fill="#905005">Zu klären</text>
+<text x="990" y="302" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#905005">1</text>
+<rect x="577" y="326" width="446" height="250" rx="12" fill="#ffffff" stroke="none"/>
+<text x="596" y="354" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#905005">E9</text>
+<text x="596" y="384" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Offline-Anzeige von T4 untersuchen</text>
+<text x="596" y="463" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">War die Demo ausgefallen oder</text>
+<text x="596" y="490" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">wirkte der Betriebszustand STOPPED</text>
+<text x="596" y="517" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">wie ein Verbindungsfehler?</text>
+<text x="596" y="637" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102d42">Prüfvorschlag</text>
+<text x="596" y="675" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">Letzten Messzeitpunkt und</text>
+<text x="596" y="702" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">Betriebsstatus mit der</text>
+<text x="596" y="729" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#4a6276">Cockpit-Anzeige vergleichen.</text>
+<rect x="1060" y="252" width="480" height="547" rx="16" fill="#d9f1e9" stroke="none"/>
+<text x="1084" y="302" font-family="Inter, Arial, sans-serif" font-size="25" font-weight="700" fill="#076953">Umgesetzt</text>
+<text x="1490" y="302" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#076953">3</text>
+<rect x="1077" y="326" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="1096" y="354" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#076953">E1   ·   6b11f0e</text>
+<text x="1096" y="384" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Messwerte über zehn Minuten</text>
+<text x="1096" y="411" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">mitteln</text>
+<rect x="1077" y="440" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="1096" y="468" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#076953">E2   ·   6b11f0e</text>
+<text x="1096" y="498" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Schutzabschaltungen herausfiltern</text>
+<rect x="1077" y="554" width="446" height="103" rx="12" fill="#ffffff" stroke="none"/>
+<text x="1096" y="582" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#076953">E3   ·   bd46725</text>
+<text x="1096" y="612" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#102d42">Diagnosen mit Regeln erklären</text>
+</svg>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<title>Vom Interview zur Umsetzung</title>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#f3f6f9" stroke="none"/>
+<rect x="0" y="0" width="1600" height="82" rx="0" fill="#102d42" stroke="none"/>
+<rect x="60" y="33" width="16" height="16" rx="8" fill="#55dfb8" stroke="none"/>
+<text x="88" y="52" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">WindMon</text>
+<text x="260" y="50" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#c7dfec">Software Project</text>
+<text x="1055" y="50" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400" fill="#d7e6f0">Projektübersicht aus GitHub   /   Stand 16.12.2026</text>
+<text x="60" y="165" font-family="Inter, Arial, sans-serif" font-size="46" font-weight="700" fill="#102d42">Vom Interview zur Umsetzung</text>
+<text x="60" y="212" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Drei Anforderungen aus dem Gespräch mit Studierenden und Lehrenden des M.Sc. Wind Energy am 7. Oktober 2026.</text>
+<rect x="60" y="828" width="1480" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="60" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">Ramez147/windmon   ·   FEEDBACK.md · E1–E3 · SPEC.md §5.1 und §5.3</text>
+<text x="1444" y="869" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#4a6276">05  /  05</text>
+<rect x="60" y="260" width="480" height="520" rx="18" fill="#ffffff" stroke="#dbe4ec"/>
+<rect x="90" y="297" width="180" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="104" y="323" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">E1 · Umgesetzt</text>
+<text x="332" y="322" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">M4 / 6b11f0e</text>
+<text x="90" y="395" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="700" fill="#102d42">Messwerte glätten</text>
+<text x="90" y="440" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Sekundenwerte erzeugen zu viel</text>
+<text x="90" y="468" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Rauschen. In der Praxis sind</text>
+<text x="90" y="496" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Zehn-Minuten-Mittelwerte üblich.</text>
+<rect x="90" y="567" width="420" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="90" y="617" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">UMSETZUNG</text>
+<text x="90" y="661" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">WindMon fasst die Messwerte jeder</text>
+<text x="90" y="689" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Anlage in Zehn-Minuten-Fenstern</text>
+<text x="90" y="717" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">zusammen.</text>
+<rect x="560" y="260" width="480" height="520" rx="18" fill="#ffffff" stroke="#dbe4ec"/>
+<rect x="590" y="297" width="180" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="604" y="323" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">E2 · Umgesetzt</text>
+<text x="832" y="322" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">M4 / 6b11f0e</text>
+<text x="590" y="395" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="700" fill="#102d42">Fehlalarme vermeiden</text>
+<text x="590" y="440" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Bei starkem Wind kann eine Anlage</text>
+<text x="590" y="468" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">zum Schutz abschalten. Dann sind 0</text>
+<text x="590" y="496" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">kW plausibel.</text>
+<rect x="590" y="567" width="420" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="590" y="617" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">UMSETZUNG</text>
+<text x="590" y="661" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Ein Schutzfilter berücksichtigt den</text>
+<text x="590" y="689" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Betriebsbereich, bevor die Leistung</text>
+<text x="590" y="717" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">bewertet wird.</text>
+<rect x="1060" y="260" width="480" height="520" rx="18" fill="#ffffff" stroke="#dbe4ec"/>
+<rect x="1090" y="297" width="180" height="38" rx="9" fill="#dcf4ea" stroke="none"/>
+<text x="1104" y="323" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">E3 · Umgesetzt</text>
+<text x="1332" y="322" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#4a6276">M6 / bd46725</text>
+<text x="1090" y="395" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="700" fill="#102d42">Diagnosen erklären</text>
+<text x="1090" y="440" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">Kleine Betreiber möchten</text>
+<text x="1090" y="468" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">nachvollziehen, warum eine Anlage</text>
+<text x="1090" y="496" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#4a6276">als auffällig eingestuft wird.</text>
+<rect x="1090" y="567" width="420" height="1" rx="0" fill="#dbe4ec" stroke="none"/>
+<text x="1090" y="617" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#076953">UMSETZUNG</text>
+<text x="1090" y="661" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Vier Regeln leiten mögliche</text>
+<text x="1090" y="689" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">Ursachen ab. Die Diagnose nennt</text>
+<text x="1090" y="717" font-family="Inter, Arial, sans-serif" font-size="21" font-weight="400" fill="#102d42">auch ihre Konfidenz.</text>
+</svg>
