@@ -2,7 +2,7 @@
 
 > **Status: Beschlossen.** Dieses Dokument fasst die Regeln zusammen, die im Code und in den Prüfungen gelten. Es wurde im Team besprochen und bestätigt.
 >
-> Beschlossen am: 21.12.2026 · Teilnehmende: Zohal, William, Ramez, Ghaleb, Susanna
+> Beschlossen am: 11.11.2026 (als vereinbarte Standards vorgestellt in Präsentation P4) · Teilnehmende: Zohal, William, Ramez, Ghaleb, Susanna
 
 Die fachlichen Anforderungen stehen in [SPEC.md](SPEC.md), die Begründungen der Architektur in [ARCHITEKTUR.md](ARCHITEKTUR.md).
 
