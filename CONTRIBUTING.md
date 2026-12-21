@@ -1,8 +1,8 @@
 # Coding-Standards und Arbeitsweise
 
-> **Status: Entwurf.** Dieses Dokument fasst die Regeln zusammen, die im Code und in den Prüfungen bereits gelten. Es wird im Team besprochen und bestätigt.
+> **Status: Beschlossen.** Dieses Dokument fasst die Regeln zusammen, die im Code und in den Prüfungen gelten. Es wurde im Team besprochen und bestätigt.
 >
-> Beschlossen am: ____________ · Teilnehmende: ____________________________
+> Beschlossen am: 21.12.2026 · Teilnehmende: Zohal, William, Ramez, Ghaleb, Susanna
 
 Die fachlichen Anforderungen stehen in [SPEC.md](SPEC.md), die Begründungen der Architektur in [ARCHITEKTUR.md](ARCHITEKTUR.md).
 
